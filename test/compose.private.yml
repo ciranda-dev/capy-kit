@@ -1,0 +1,63 @@
+# The private DHT test: two bootstrap nodes, the relay, the blind peer and the watch gateway on a network with no
+# route out, and a device on it that runs capy-kit check.
+x-private: &private
+  CAPY_KIT_BOOTSTRAP: private 10.97.0.11:49742 10.97.0.12:49742
+
+networks:
+  private:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.97.0.0/24
+
+services:
+  bootstrap:
+    ports: !reset []
+    environment:
+      <<: *private
+      CAPY_KIT_PUBLIC_IP: 10.97.0.11
+    networks:
+      private:
+        ipv4_address: 10.97.0.11
+
+  bootstrap-2:
+    image: ghcr.io/ciranda-dev/capy-kit:latest
+    profiles: [private]
+    command: bootstrap
+    init: true
+    environment:
+      <<: *private
+      CAPY_KIT_PUBLIC_IP: 10.97.0.12
+    networks:
+      private:
+        ipv4_address: 10.97.0.12
+
+  relay:
+    ports: !reset []
+    environment: *private
+    networks:
+      private:
+        ipv4_address: 10.97.0.21
+
+  blind-peer:
+    ports: !reset []
+    environment: *private
+    networks:
+      private:
+        ipv4_address: 10.97.0.22
+
+  watch-gateway:
+    ports: !reset []
+    environment:
+      <<: *private
+      CAPY_KIT_WATCH_GATEWAY_URL: https://watch.example.com
+    networks:
+      private:
+        ipv4_address: 10.97.0.23
+
+  device:
+    image: ghcr.io/ciranda-dev/capy-kit:latest
+    profiles: [device]
+    entrypoint: [node, /app/bin/capy-kit.js]
+    environment: *private
+    networks: [private]

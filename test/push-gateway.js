@@ -1,0 +1,134 @@
+const test = require('brittle')
+const fs = require('fs')
+const path = require('path')
+const readline = require('readline')
+const { spawn, spawnSync } = require('child_process')
+const b4a = require('b4a')
+const Corestore = require('corestore')
+const Hyperswarm = require('hyperswarm')
+const DHT = require('hyperdht')
+const IdEnc = require('hypercore-id-encoding')
+const crypto = require('hypercore-crypto')
+const BlindPeering = require('blind-peering')
+const createTestnet = require('hyperdht/testnet')
+const { start, freePort, free, nodeOf, modeOf, POSIX, BIN } = require('./helpers')
+
+test('the push gateway will not start without a Firebase credential or --dry-run', async (t) => {
+  const run = spawnSync(process.execPath, [BIN, 'run', 'push-gateway', '--data', await t.tmp()], {
+    encoding: 'utf8',
+    env: { ...process.env, CAPY_KIT_PUSH_CREDENTIAL: '' }
+  })
+  t.is(run.status, 2, 'exits 2, which systemd does not restart')
+  t.ok(run.stderr.includes('Firebase Cloud Messaging'), 'says what it needs')
+})
+
+test('the push gateway names the credential by its path only, in a private config', async (t) => {
+  const { bootstrap } = await createTestnet(3, t.teardown)
+  const data = await t.tmp()
+  const credential = path.join(await t.tmp(), 'service-account.json')
+  fs.writeFileSync(credential, '{"private_key":"not copied"}')
+
+  const gateway = await start(t, 'push-gateway', {
+    data,
+    bootstrap,
+    args: ['--credential', credential, '--dry-run', '--port', String(await freePort())]
+  })
+  t.is(IdEnc.normalize(gateway.key), gateway.key, 'a z32 key')
+  const config = path.join(data, 'push-gateway', 'config.json')
+  t.alike(JSON.parse(fs.readFileSync(config, 'utf8')), {
+    notification: { title: 'Capy', body: 'Something new' },
+    apnsTopic: 'dev.ciranda.capy',
+    certPath: credential
+  })
+  if (POSIX) t.is(modeOf(config), 0o600, 'config.json is 0600')
+})
+
+test("a blind peer forwards a device's push to the gateway, which sees only a sealed payload and a topic", async (t) => {
+  const { bootstrap } = await createTestnet(3, t.teardown)
+  const gateway = await start(t, 'push-gateway', {
+    data: await t.tmp(),
+    bootstrap,
+    args: ['--dry-run', '--port', String(await freePort())]
+  })
+  const peer = await start(t, 'blind-peer', {
+    data: await t.tmp(),
+    bootstrap,
+    env: { CAPY_KIT_PUSH_GATEWAY_KEYS: gateway.key }
+  })
+
+  // A device keeps its room's core on the blind peer and asks it to push the newest block, as
+  // Capy's worker does (push.js, blind-peering's sendNotification)
+  const store = new Corestore(await t.tmp())
+  const swarm = new Hyperswarm({ dht: new DHT({ bootstrap }) })
+  swarm.on('connection', (socket) => {
+    socket.on('error', () => {})
+    store.replicate(socket)
+  })
+  const peering = new BlindPeering(swarm.dht, store, { keys: [peer.key] })
+  t.teardown(async () => {
+    await peering.close()
+    await swarm.destroy()
+    await store.close()
+  })
+  const core = store.get({ name: 'room' })
+  await core.append(b4a.from('a secret message'))
+  const target = IdEnc.decode(peer.key)
+  await peering.addCore(core, { target })
+  const roomKey = b4a.alloc(32, 1)
+  await peering.sendNotification(core, { roomKey, target })
+
+  const line = await gateway.until((l) => l.includes('"msg":"dry-run push"'), 'a push', 30000)
+  const { message } = JSON.parse(line)
+  t.is(
+    message.topic,
+    b4a.toString(crypto.discoveryKey(roomKey), 'hex'),
+    "the topic, from the room's key"
+  )
+  t.is(message.apns.headers['apns-topic'], 'dev.ciranda.capy')
+  t.absent(line.includes('a secret message'), 'not the message')
+  t.absent(line.includes(b4a.toString(core.key, 'hex')), "not the core's key")
+})
+
+test('the push gateway keeps the key blind-push-gateway-cli gave it, on its own UDP port', async (t) => {
+  const { bootstrap } = await createTestnet(3, t.teardown)
+  const data = await t.tmp()
+  const dir = path.join(data, 'push-gateway')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'config.json'), '{}')
+
+  // A gateway installed by capy-kit 0.1.0, which ran blind-push-gateway-cli in the same folder
+  const cli = require.resolve('blind-push-gateway-cli/bin.js')
+  const args = [
+    'run',
+    '--config',
+    path.join(dir, 'config.json'),
+    '--storage',
+    path.join(dir, 'store')
+  ]
+  const old = spawn(
+    process.execPath,
+    [cli, ...args, '--dry-run', '--bootstrap', JSON.stringify(bootstrap.map(nodeOf))],
+    {
+      stdio: ['ignore', 'pipe', 'inherit']
+    }
+  )
+  const exited = new Promise((resolve) => old.once('exit', resolve))
+  t.teardown(() => old.kill())
+  const before = await new Promise((resolve) =>
+    readline.createInterface({ input: old.stdout }).on('line', (line) => {
+      const m = line.match(/"msg":"Public key: (\w+)"/)
+      if (m) resolve(m[1])
+    })
+  )
+  old.kill('SIGTERM')
+  await exited
+
+  const port = await freePort()
+  const gateway = await start(t, 'push-gateway', {
+    data,
+    bootstrap,
+    args: ['--dry-run', '--port', String(port)]
+  })
+  t.is(gateway.key, before, 'the same key')
+  t.absent(await free(port), 'its DHT is on the port it was given')
+})

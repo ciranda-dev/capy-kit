@@ -1,0 +1,11 @@
+# Other host ports for the test, so it runs beside anything that holds 49737, 49738 or 49804 on this machine.
+services:
+  relay:
+    ports: !override
+      - '39737:49737/udp'
+  blind-peer:
+    ports: !override
+      - '39738:49738/udp'
+  push-gateway:
+    ports: !override
+      - '39804:49804/udp'

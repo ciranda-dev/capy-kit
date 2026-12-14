@@ -1,0 +1,88 @@
+# capy-kit with Docker: the blind relay and the blind peer, and the push gateway, the bootstrap node and the watch
+# gateway on request.
+#
+#   docker compose up -d
+#   docker compose logs | grep key:
+#
+# Each key goes in Capy, Admin > Network. Each piece keeps its key in its own volume: keep the volumes,
+# and the keys stay the same. Settings go in a file named .env next to this one (see the README).
+x-hardened: &hardened
+  image: ghcr.io/ciranda-dev/capy-kit:latest
+  build: .
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+services:
+  relay:
+    <<: *hardened
+    command: relay
+    environment:
+      CAPY_KIT_BOOTSTRAP: ${CAPY_KIT_BOOTSTRAP:-}
+    ports:
+      - '49737:49737/udp'
+    volumes:
+      - relay:/data
+
+  blind-peer:
+    <<: *hardened
+    command: blind-peer
+    environment:
+      CAPY_KIT_MAX_STORAGE: ${CAPY_KIT_MAX_STORAGE:-20000}
+      CAPY_KIT_PUSH_GATEWAY_KEYS: ${CAPY_KIT_PUSH_GATEWAY_KEYS:-}
+      CAPY_KIT_BOOTSTRAP: ${CAPY_KIT_BOOTSTRAP:-}
+    ports:
+      - '49738:49738/udp'
+    volumes:
+      - blind-peer:/data
+
+  # Only for a Firebase project of your own app build: docker compose --profile push up -d
+  push-gateway:
+    <<: *hardened
+    profiles: [push]
+    command: push-gateway
+    environment:
+      CAPY_KIT_PUSH_CREDENTIAL: /run/secrets/firebase
+      CAPY_KIT_BOOTSTRAP: ${CAPY_KIT_BOOTSTRAP:-}
+    ports:
+      - '49804:49804/udp'
+    secrets: [firebase]
+    volumes:
+      - push-gateway:/data
+
+  # A bootstrap node of your company's DHT (CAPY_KIT_BOOTSTRAP): docker compose --profile private up -d
+  bootstrap:
+    <<: *hardened
+    profiles: [private]
+    command: bootstrap
+    environment:
+      CAPY_KIT_BOOTSTRAP: ${CAPY_KIT_BOOTSTRAP:-}
+      CAPY_KIT_PUBLIC_IP: ${CAPY_KIT_PUBLIC_IP:-}
+    ports:
+      - '49742:49742/udp'
+      - '49743:49743/udp'
+
+  # The gateway for Apple Watches, behind your HTTPS reverse proxy on this server: docker compose --profile watch up -d
+  watch-gateway:
+    <<: *hardened
+    profiles: [watch]
+    command: [watch-gateway, --listen, 0.0.0.0]
+    environment:
+      CAPY_KIT_WATCH_GATEWAY_URL: ${CAPY_KIT_WATCH_GATEWAY_URL:-}
+      CAPY_KIT_BOOTSTRAP: ${CAPY_KIT_BOOTSTRAP:-}
+    ports:
+      - '127.0.0.1:8443:8443'
+    volumes:
+      - watch-gateway:/data
+
+secrets:
+  firebase:
+    file: ${CAPY_KIT_PUSH_CREDENTIAL_FILE:-./firebase.json}
+
+volumes:
+  relay:
+  blind-peer:
+  push-gateway:
+  watch-gateway:
