@@ -1,5 +1,6 @@
 const test = require('brittle')
 const { spawnSync } = require('child_process')
+const { once } = require('events')
 const b4a = require('b4a')
 const { BOOTSTRAP_NODES } = require('hyperdht/lib/constants')
 const IdEnc = require('hypercore-id-encoding')
@@ -41,7 +42,10 @@ test('a private DHT of two kit bootstrap nodes carries the relay and the blind p
   const core = writer.store.get({ name: 'room' })
   await core.append(b4a.from('hello'))
   const peering = new BlindPeering(writer.swarm.dht, writer.store, { keys: [peer.key] })
+  // the blind peer replicates a core only once it opened it: a device that connects before never gets it
+  const uploaded = once(core, 'upload')
   await peering.addCore(core, { target: IdEnc.decode(peer.key) })
+  await uploaded
   const reader = await device(t, nodes)
   reader.swarm.joinPeer(IdEnc.decode(peer.key))
   t.alike(

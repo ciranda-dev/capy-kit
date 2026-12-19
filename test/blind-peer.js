@@ -1,5 +1,6 @@
 const test = require('brittle')
 const path = require('path')
+const { once } = require('events')
 const b4a = require('b4a')
 const IdEnc = require('hypercore-id-encoding')
 const BlindPeering = require('blind-peering')
@@ -46,7 +47,10 @@ test("it keeps a room's core while every device of the room is offline", async (
   const core = writer.store.get({ name: 'room' })
   await core.append(b4a.from('hello'))
   const peering = new BlindPeering(writer.swarm.dht, writer.store, { keys: [peer.key] })
+  // the blind peer replicates a core only once it opened it: a device that connects before never gets it
+  const uploaded = once(core, 'upload')
   await peering.addCore(core, { target: blindKey })
+  await uploaded
 
   const first = await device(t, bootstrap)
   first.swarm.joinPeer(blindKey)
