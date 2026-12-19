@@ -1,11 +1,3 @@
-# capy-kit with Docker: the blind relay and the blind peer, and the push gateway, the bootstrap node and the watch
-# gateway on request.
-#
-#   docker compose up -d
-#   docker compose logs | grep key:
-#
-# Each key goes in Capy, Admin > Network. Each piece keeps its key in its own volume: keep the volumes,
-# and the keys stay the same. Settings go in a file named .env next to this one (see the README).
 x-hardened: &hardened
   image: ghcr.io/ciranda-dev/capy-kit:latest
   build: .
@@ -52,7 +44,6 @@ services:
     volumes:
       - push-gateway:/data
 
-  # A bootstrap node of your company's DHT (CAPY_KIT_BOOTSTRAP): docker compose --profile private up -d
   bootstrap:
     <<: *hardened
     profiles: [private]
@@ -64,7 +55,6 @@ services:
       - '49742:49742/udp'
       - '49743:49743/udp'
 
-  # The gateway for Apple Watches, behind your HTTPS reverse proxy on this server: docker compose --profile watch up -d
   watch-gateway:
     <<: *hardened
     profiles: [watch]

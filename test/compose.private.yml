@@ -1,5 +1,3 @@
-# The private DHT test: two bootstrap nodes, the relay, the blind peer and the watch gateway on a network with no
-# route out, and a device on it that runs capy-kit check.
 x-private: &private
   CAPY_KIT_BOOTSTRAP: private 10.97.0.11:49742 10.97.0.12:49742
 

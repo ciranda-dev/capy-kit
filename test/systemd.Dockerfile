@@ -1,4 +1,3 @@
-# A server with systemd as PID 1, for running install.sh as on a VPS. BASE is a Debian, Ubuntu or Fedora image.
 ARG BASE
 FROM ${BASE}
 ARG EXTRA=""

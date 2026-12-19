@@ -1,10 +1,6 @@
 # syntax=docker/dockerfile:1
-# capy-kit: Holepunch's blind relay, blind peer, push gateway and bootstrap node, and capy-watch-gateway, one
-# per container (the command picks which). Multi-arch (linux/amd64, linux/arm64), non-root, with the exact
-# versions of package-lock.json.
 
-# Holepunch's native modules come prebuilt for every platform in their packages, so the dependencies
-# installed here, with no install scripts, run on either architecture.
+# Holepunch's native modules ship prebuilt, so deps installed without scripts run on either arch
 FROM --platform=$BUILDPLATFORM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS deps
 WORKDIR /app
 # git: npm takes capy-watch-gateway from its repository, at the commit in package-lock.json

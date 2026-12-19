@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-#
-# End-to-end tests in Docker. install.sh runs on Debian 13, Ubuntu 24.04 and Fedora 43 with systemd as on a VPS,
-# then the image runs with docker compose. Each piece joins the public HyperDHT, as on a real server, and a
-# harness container reaches it with capy-kit check, as a Capy device would; then a bootstrap node is added and
-# the kit moves to its private DHT. "private" runs two bootstrap nodes, the relay and the blind peer with Docker
-# Compose on a network with no route out. Needs Docker and internet.
-#
-#   test/run.sh [debian] [ubuntu] [fedora] [compose] [private] [ubuntu-amd64]   (all by default; ubuntu-amd64 runs
-#                                                                                 emulated on an arm64 host, so it is slow)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -44,7 +35,6 @@ fail() {
 	failed=1
 }
 
-# check DESCRIPTION COMMAND...: runs the command and records the result.
 check() {
 	local d=$1
 	shift
@@ -53,7 +43,7 @@ check() {
 matches() { [[ $1 =~ $2 ]]; }
 in_c() { docker exec "$C" bash -c "$1"; }
 
-# booted: waits for the container's systemd to finish starting; its bus may not be up at first.
+# the container's systemd bus may not be up at first
 booted() {
 	for _ in $(seq 1 60); do
 		in_c 'systemctl is-system-running --wait 2>/dev/null | grep -qE "^(running|degraded)$"' && return
@@ -62,14 +52,11 @@ booted() {
 }
 key_of() { in_c "cat /var/lib/capy-kit/$1/public-key"; }
 
-# reach SERVICE KEY: capy-kit check from the harness, a machine of its own, over the public DHT.
 reach() { docker exec "$HARNESS" node /w/app/bin/capy-kit.js check "$1" "$2"; }
-# reach_on NODES SERVICE [KEY]: the same over the DHT of CAPY_KIT_BOOTSTRAP=NODES.
 reach_on() { docker exec -e "CAPY_KIT_BOOTSTRAP=$1" "$HARNESS" node /w/app/bin/capy-kit.js check "${@:2}"; }
 main_pid() { in_c "systemctl show -p MainPID --value capy-kit-$1"; }
 ip_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
 
-# run_logged NAME COMMAND...: runs the command with its output in a log, shown if it fails.
 run_logged() {
 	local log=$work/$1.log
 	shift
@@ -100,7 +87,6 @@ setup() {
 		}))' >"$work/firebase.json"
 }
 
-# server NAME BASE EXTRA_PACKAGES ARCH: a systemd container on the test network.
 server() {
 	C=$P-$1
 	use_image "$2" "$4"
@@ -113,7 +99,7 @@ server() {
 	docker cp "$work/firebase.json" "$C:/root/firebase.json" >/dev/null
 }
 
-# use_image IMAGE ARCH: Docker keeps one platform per digest, so a cached copy for another architecture goes first.
+# Docker keeps one platform per digest, so a cached copy for another architecture goes first
 use_image() {
 	if [[ $(docker image inspect -f '{{.Architecture}}' "$1" 2>/dev/null) != "$2" ]]; then
 		docker image rm -f "$1" >/dev/null 2>&1 || true
@@ -121,7 +107,6 @@ use_image() {
 	fi
 }
 
-# run_install NAME [ENV...] -- [ARGS...]: install.sh as the README runs it, the script on stdin, from the local tarball.
 run_install() {
 	local name=$1 env=(-e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh)
 	shift
@@ -133,7 +118,6 @@ run_install() {
 	run_logged "$name" docker exec "${env[@]}" "$C" bash -c "bash -s -- $* </root/install.sh"
 }
 
-# test_install NAME BASE EXTRA FIREWALL [ARCH]
 test_install() {
 	local name=$1 firewall=$4 arch=${5:-$ARCH} relay peer gateway s pid ip ip2 nodes
 	step "install.sh on $name ($arch)"
@@ -283,9 +267,7 @@ test_install() {
 	docker rm -f "$C" >/dev/null
 }
 
-# Under QEMU's user-mode emulation systemd cannot set up the services' user namespace (PrivateUsers=yes),
-# so on amd64 this checks everything up to their start: Node.js for x86_64, the locked dependencies and
-# Holepunch's prebuilt x86_64 addons.
+# under QEMU's user-mode emulation systemd cannot set up PrivateUsers=yes, so amd64 is checked up to the services' start
 test_emulated_amd64() {
 	local mod
 	step "install.sh on ubuntu (amd64, emulated)"
@@ -307,14 +289,13 @@ private_key() { private_compose logs "$1" 2>/dev/null | sed -n 's/.* key: \([a-z
 has_private_key() { [[ -n $(private_key "$1") ]]; }
 private_watch_started() { private_compose logs watch-gateway 2>/dev/null | grep -q 'Watch gateway: '; }
 nodes_reached() { on_device check bootstrap | grep -c ': reached'; }
-# no_public_dht: a bootstrap node of the public HyperDHT (node1.hyperdht.org) is out of reach.
+# 88.99.3.86 is node1.hyperdht.org, a bootstrap node of the public HyperDHT
 no_public_dht() { ! on_device check bootstrap 88.99.3.86:49737 >/dev/null; }
 compose_key() { compose logs "$1" 2>/dev/null | sed -n 's/.* key: \([a-z0-9]\{52\}\)$/\1/p' | tail -n 1; }
 has_key() { [[ -n $(compose_key "$1") ]]; }
 watch_started() { compose logs watch-gateway 2>/dev/null | grep -q 'Watch gateway: https://watch.example.com/v1/relay'; }
 peer_args() { compose exec -T blind-peer sh -c 'cat /proc/[0-9]*/cmdline 2>/dev/null' | tr '\0' ' '; }
 
-# wait_for DESCRIPTION COMMAND...: retries the command for 60 seconds.
 wait_for() {
 	local d=$1
 	shift

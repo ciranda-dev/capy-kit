@@ -10,8 +10,6 @@ const DHT = require('hyperdht')
 const BIN = path.join(__dirname, '..', 'bin', 'capy-kit.js')
 const POSIX = process.platform !== 'win32'
 
-// `capy-kit run <name>` as a process of its own on a private DHT made of `bootstrap`, as systemd or
-// Docker starts it; resolves once it printed its key
 async function start(t, name, { data, bootstrap, env = {}, args = [] }) {
   const CAPY_KIT_BOOTSTRAP = 'private ' + bootstrap.map(nodeOf).join(' ')
   const child = spawn(process.execPath, [BIN, 'run', name, '--data', data, ...args], {
@@ -30,7 +28,6 @@ async function start(t, name, { data, bootstrap, env = {}, args = [] }) {
   readline.createInterface({ input: child.stdout }).on('line', onLine)
   readline.createInterface({ input: child.stderr }).on('line', onLine)
 
-  // The first line that `test` matches, from the start
   const until = (test, what, ms = 60000) =>
     new Promise((resolve, reject) => {
       const check = () => {
@@ -85,7 +82,6 @@ function nodeOf(node) {
   return typeof node === 'string' ? node : `${node.host}:${node.port}`
 }
 
-// A device as Capy makes one: a corestore replicated over a swarm on the given DHT
 async function device(t, bootstrap) {
   const store = new Corestore(await t.tmp())
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap }) })
@@ -99,7 +95,6 @@ async function device(t, bootstrap) {
   return { store, swarm, close }
 }
 
-// A UDP port free now, for a service that should bind it
 function freePort() {
   return new Promise((resolve, reject) => {
     const socket = dgram.createSocket('udp4')
@@ -111,7 +106,7 @@ function freePort() {
   })
 }
 
-// A bootstrap node's port and the next one, for its persistent node
+// a bootstrap node's port, and port + 1 for its persistent node (lib/bootstrap.js)
 async function twoPorts() {
   for (;;) {
     const port = await freePort()

@@ -1,31 +1,5 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-#
-# Capy kit: installs and manages your company's own Capy network pieces on a Linux server, each one
-# of Holepunch's own services: a blind relay, a blind peer, a bootstrap node of the company's own DHT
-# and, if you run your own app build, a push gateway; and capy-watch-gateway for Apple Watches.
-#
-#   curl -fsSL https://raw.githubusercontent.com/ciranda-dev/capy-kit/main/install.sh | sudo bash
-#
-# What it does, in order (run it again at any time: it keeps each piece's key and your settings):
-#   1. installs Node.js (from nodejs.org, checked against the SHA-256 below) and capy-kit with the exact
-#      versions of Holepunch's services in its package-lock.json, which npm checks one by one, and
-#      capy-watch-gateway at the version pinned there.
-#   2. creates the system user "capy-kit" and a hardened systemd service for each piece.
-#   3. opens the UDP ports of the relay (49737), the blind peer (49738), the push gateway (49804) and the
-#      bootstrap node (49742 and 49743) in ufw or firewalld when they run.
-#   4. prints each piece's key, to add in Capy, Admin > Network.
-#
-# Which pieces: the relay and the blind peer by default, or name them; naming one adds it and leaves the others:
-#   curl ... | sudo bash -s -- relay | blind-peer | push-gateway | bootstrap | watch-gateway
-# Settings go after sudo, which drops the environment: curl ... | sudo CAPY_KIT_MAX_STORAGE=50000 bash
-#   CAPY_KIT_MAX_STORAGE        most the blind peer keeps, in MB (20000)
-#   CAPY_KIT_PUSH_GATEWAY_KEYS  the push gateway the blind peer forwards pushes to (see the README)
-#   CAPY_KIT_PUSH_CREDENTIAL    push-gateway only: the Firebase service account file of your own app build
-#   CAPY_KIT_BOOTSTRAP          the company's bootstrap nodes: "private" or "public", then IPv4:port each
-#   CAPY_KIT_PUBLIC_IP          bootstrap only, private mode: this server's public IPv4 address
-#   CAPY_KIT_WATCH_GATEWAY_URL  watch-gateway only: the https address your reverse proxy serves it at
-# Afterwards: capy-kit status | key | check SERVICE [KEY] | update | uninstall [SERVICE] [--purge]
 
 set -euo pipefail
 
@@ -90,7 +64,6 @@ ports_of() {
 	esac
 }
 
-# saved prints a setting of the env file, or nothing.
 saved() {
 	if [[ -f $ENV_FILE ]]; then
 		# shellcheck source=/dev/null
@@ -133,7 +106,6 @@ node_arch() {
 
 app_version() { [[ -f $APP/package.json ]] && sed -n 's/^  "version": "\(.*\)",$/\1/p' "$APP/package.json"; }
 
-# install_app installs Node.js and capy-kit with its locked dependencies; npm checks each one's integrity.
 install_app() {
 	if [[ -x $NODE && $("$NODE" --version) == "v$NODE_VERSION" && $(app_version) == "$CAPY_KIT_VERSION" ]]; then
 		say "capy-kit $CAPY_KIT_VERSION is installed"
@@ -197,7 +169,6 @@ ensure_user() {
 	useradd --system --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin "$NAME"
 }
 
-# write_env keeps the settings of an earlier install unless the environment names new ones.
 write_env() {
 	local storage keys nodes ip url
 	storage=${CAPY_KIT_MAX_STORAGE:-$(saved CAPY_KIT_MAX_STORAGE)}
@@ -318,7 +289,6 @@ close_firewall() {
 	fi
 }
 
-# start_service restarts a piece and waits for it to say its key (kept in its public-key file) or that it runs.
 start_service() {
 	local service=$1 unit=capy-kit-$1 since
 	since=$(date '+%Y-%m-%d %H:%M:%S')
@@ -335,7 +305,7 @@ start_service() {
 	die "the $service did not start; its log is above. Please open an issue with it at https://github.com/ciranda-dev/capy-kit/issues"
 }
 
-# settings prints the env file but the watch gateway's address, which only capy-kit key and status read.
+# without the watch gateway's address: a running piece only prints it, so changing it restarts nothing
 settings() { grep -v '^CAPY_KIT_WATCH_GATEWAY_URL=' "$ENV_FILE" 2>/dev/null || true; }
 
 capy_kit() {
@@ -485,7 +455,6 @@ cmd_uninstall() {
 
 main() {
 	local cmd=${1:-install}
-	# A piece's name alone means install it.
 	if is_piece "$cmd"; then
 		cmd=install
 	else

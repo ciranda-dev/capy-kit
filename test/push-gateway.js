@@ -56,8 +56,6 @@ test("a blind peer forwards a device's push to the gateway, which sees only a se
     env: { CAPY_KIT_PUSH_GATEWAY_KEYS: gateway.key }
   })
 
-  // A device keeps its room's core on the blind peer and asks it to push the newest block, as
-  // Capy's worker does (push.js, blind-peering's sendNotification)
   const store = new Corestore(await t.tmp())
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap }) })
   swarm.on('connection', (socket) => {
