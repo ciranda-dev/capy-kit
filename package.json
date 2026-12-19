@@ -22,7 +22,7 @@
     "@ciranda/dht-relay": "^0.5.1",
     "@ciranda/capy-watch-gateway": "^0.1.0",
     "@ciranda/dht-relay-http": "^0.2.0",
-    "blind-peer": "3.21.0",
+    "blind-peer": "3.22.0",
     "blind-push-gateway": "1.0.0",
     "blind-relay": "1.6.1",
     "blind-relay-service": "2.3.0",
