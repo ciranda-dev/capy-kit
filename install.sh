@@ -305,7 +305,7 @@ start_service() {
 	die "the $service did not start; its log is above. Please open an issue with it at https://github.com/ciranda-dev/capy-kit/issues"
 }
 
-# without the watch gateway's address: only capy-kit key and status read it, so it restarts nothing
+# without the watch gateway's address: a running piece only prints it, so changing it restarts nothing
 settings() { grep -v '^CAPY_KIT_WATCH_GATEWAY_URL=' "$ENV_FILE" 2>/dev/null || true; }
 
 capy_kit() {

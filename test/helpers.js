@@ -106,6 +106,7 @@ function freePort() {
   })
 }
 
+// a bootstrap node's port, and port + 1 for its persistent node (lib/bootstrap.js)
 async function twoPorts() {
   for (;;) {
     const port = await freePort()
