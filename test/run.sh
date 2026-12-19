@@ -74,7 +74,6 @@ setup() {
 	COPYFILE_DISABLE=1 tar --no-xattrs -C "$work/src" -czf "$work/capy-kit.tgz" capy-kit
 	docker network create "$NET" >/dev/null
 	docker run -d --platform "linux/$ARCH" --name "$HARNESS" --network "$NET" -v "$work:/w" "$NODE_IMAGE" sleep infinity >/dev/null
-	docker exec "$HARNESS" bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null'
 	docker exec "$HARNESS" bash -c 'cp -R /w/src/capy-kit /w/app && cd /w/app && npm ci --ignore-scripts --omit=dev --no-audit --no-fund --loglevel=error'
 	# A Firebase service account of nobody's project: enough for the gateway to start, never to send.
 	docker exec "$HARNESS" node -e '
