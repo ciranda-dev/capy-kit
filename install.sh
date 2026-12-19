@@ -432,6 +432,7 @@ cmd_uninstall() {
 		for s in "${pieces[@]}"; do
 			remove_service "$s"
 			if ((purge)); then rm -rf "${STATE:?}/$s"; fi
+			if ((purge)) && [[ $s == push-gateway ]]; then rm -f "$CREDENTIAL"; fi
 			say "Removed the $s; the other pieces run on."
 		done
 		systemctl daemon-reload
