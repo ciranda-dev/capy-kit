@@ -78,8 +78,6 @@ install_packages() {
 	need tar tar tar
 	need gzip gzip gzip
 	need useradd passwd shadow-utils
-	# npm takes capy-watch-gateway from its git repository, at the commit in package-lock.json
-	need git git git
 	# Node.js's own Linux builds load libatomic, which minimal images lack.
 	ldconfig -p 2>/dev/null | grep -q 'libatomic\.so\.1 ' || { apt+=(libatomic1) && dnf+=(libatomic); }
 	[[ -f /etc/ssl/certs/ca-certificates.crt || -f /etc/pki/tls/certs/ca-bundle.crt ]] || { apt+=(ca-certificates) && dnf+=(ca-certificates); }
@@ -132,7 +130,7 @@ install_app() {
 	# No install scripts: Holepunch's native modules come prebuilt for Linux in their packages.
 	(cd "$tmp/app" && PATH=$tmp/$dist/bin:$PATH npm_config_cache=$tmp/npm-cache \
 		npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) ||
-		die "could not install capy-kit's dependencies (error above): the server needs to reach registry.npmjs.org and github.com"
+		die "could not install capy-kit's dependencies (error above): the server needs to reach registry.npmjs.org"
 	install -d -m 0755 "$LIBEXEC"
 	install -m 0755 "$tmp/$dist/bin/node" "$NODE.new"
 	mv "$NODE.new" "$NODE"

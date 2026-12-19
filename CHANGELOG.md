@@ -10,5 +10,6 @@
 - `install.sh` with a piece's name adds it and leaves the others running with their keys, unless it installs a new version, which restarts them all; `capy-kit uninstall <piece>` removes one. `capy-kit status` needs sudo, as `key` does: only root reads the keys.
 - Fixed UDP ports, so a piece never takes another one's port at boot: the push gateway on 49804, the watch gateway's DHT node on 49803 (outgoing only).
 - A wrong setting (`CAPY_KIT_BOOTSTRAP`, a missing credential or address, an empty number) exits with code 2, which systemd does not restart. `install.sh` checks `CAPY_KIT_BOOTSTRAP` as capy-kit does (spaces or commas between nodes) and refuses `$`, backticks and `\` in `CAPY_KIT_WATCH_GATEWAY_URL`.
+- Every dependency comes from the npm registry, checked against its recorded hash: `install.sh` and the image no longer install git.
 - Ctrl-C in a terminal stops a piece once, cleanly. A watch gateway served under a path keeps its path.
 - Tests: each piece on a test DHT (`npm test`), a private DHT of two kit bootstrap nodes with the relay and the blind peer on it, one node down, and public mode; end to end in Docker on Debian 13, Ubuntu 24.04 and Fedora 43, with Docker Compose, and a private DHT with no route out (`test/run.sh`).
