@@ -42,14 +42,12 @@ test("it keeps a room's core while every device of the room is offline", async (
   const peer = await start(t, 'blind-peer', { data: await t.tmp(), bootstrap })
   const blindKey = IdEnc.decode(peer.key)
 
-  // The writer asks the blind peer to keep its core, as Capy's mirror does (blind-peering)
   const writer = await device(t, bootstrap)
   const core = writer.store.get({ name: 'room' })
   await core.append(b4a.from('hello'))
   const peering = new BlindPeering(writer.swarm.dht, writer.store, { keys: [peer.key] })
   await peering.addCore(core, { target: blindKey })
 
-  // A device that reaches only the blind peer reads the block once the blind peer has it
   const first = await device(t, bootstrap)
   first.swarm.joinPeer(blindKey)
   const copy = first.store.get({ key: core.key })

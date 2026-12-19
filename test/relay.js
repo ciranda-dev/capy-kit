@@ -82,7 +82,6 @@ test('a port is digits only', (t) => {
   t.is(options('relay', { port: '0' }, {}).port, 0)
 })
 
-// `capy-kit run relay` as typed in a terminal: the leader of its own process group
 async function inTerminal(t) {
   const { bootstrap } = await createTestnet(3, t.teardown)
   const args = ['run', 'relay', '--data', await t.tmp(), '--port', String(await freePort())]

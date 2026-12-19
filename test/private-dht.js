@@ -37,7 +37,6 @@ test('a private DHT of two kit bootstrap nodes carries the relay and the blind p
   const relayed = await check.relay(relay.key, { bootstrap: nodes })
   t.ok(relayed.ok, `a stream through the relay: ${relayed.code || relayed.ms + ' ms'}`)
 
-  // A room's core, kept by the blind peer while its writer is offline
   const writer = await device(t, nodes)
   const core = writer.store.get({ name: 'room' })
   await core.append(b4a.from('hello'))

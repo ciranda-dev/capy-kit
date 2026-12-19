@@ -98,7 +98,6 @@ test('a watch gateway served under a path keeps its path', async (t) => {
     env,
     args: ['--port', '0']
   })
-  // A reverse proxy that serves the gateway under /watch
   const [host, port] = new URL(await relayOf(gateway)).host.split(':')
   const proxy = http.createServer((req, res) => {
     if (!req.url.startsWith('/watch/')) return res.writeHead(404).end()
@@ -120,14 +119,11 @@ test('a watch gateway served under a path keeps its path', async (t) => {
   t.ok(reached.ok, `capy-kit check watch-gateway reaches it there: ${reached.output}`)
 })
 
-// The address it listens on, from the gateway's own line
 async function relayOf(gateway) {
   const line = await gateway.until((l) => l.startsWith('listening on '), 'its address')
   return `http://${line.slice('listening on '.length)}`
 }
 
-// A watch, as its own process: capy-kit check watch-gateway connects through the gateway, without
-// custody, to a server it starts on the DHT, with the watch's own client (@ciranda/dht-relay over HTTP)
 function watch(t, url, bootstrap) {
   const child = spawn(process.execPath, [BIN, 'check', 'watch-gateway', url], {
     env: { ...process.env, CAPY_KIT_BOOTSTRAP: 'private ' + bootstrap.map(nodeOf).join(' ') }
