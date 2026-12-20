@@ -72,7 +72,7 @@ To install only some pieces, name them at the end: `curl ... | sudo bash -s -- r
 
 You can read the script before you run it: [install.sh](install.sh), or `curl -fsSLO https://raw.githubusercontent.com/ciranda-dev/capy-kit/main/install.sh`, then `sudo bash install.sh`. It:
 
-1. installs Node.js 26 from nodejs.org, checked against its published checksum, and capy-kit with the exact versions of Holepunch's services in its `package-lock.json`, each one checked by npm against its recorded hash;
+1. installs Node.js 26 from nodejs.org, checked against its published checksum, and capy-kit from its release, checked against the SHA-256 in `install.sh`, with the exact versions of Holepunch's services in its `package-lock.json`, each one checked by npm against its recorded hash;
 2. creates a system user `capy-kit` and a locked-down systemd service for each piece (`capy-kit-relay`, `capy-kit-blind-peer`, `capy-kit-push-gateway`, `capy-kit-bootstrap`, `capy-kit-watch-gateway`), each with a folder only it can read;
 3. opens the UDP ports of its pieces (49737, 49738, 49804, and 49742 and 49743) in ufw or firewalld when one is running. If your provider has its own firewall (a "firewall" or "security group" page), allow those ports there too;
 4. prints each piece's key. A piece makes its key once and keeps it, so the keys never change.

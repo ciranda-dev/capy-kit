@@ -46,3 +46,5 @@ test/run.sh            # end to end in Docker: Debian, Ubuntu, Fedora, Docker Co
 ```
 
 Record every user-visible change in `CHANGELOG.md` under `Unreleased`.
+
+A release: bump `package.json` and name the `Unreleased` section after the version; once merged, the owner tags the merge commit `vX.Y.Z`; then `install.sh` gets `CAPY_KIT_VERSION=X.Y.Z` and `CAPY_KIT_SHA256` set to the output of `curl -fsSL https://github.com/ciranda-dev/capy-kit/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`, in its own pull request.
