@@ -11,6 +11,7 @@ const IdEnc = require('hypercore-id-encoding')
 const crypto = require('hypercore-crypto')
 const BlindPeering = require('blind-peering')
 const createTestnet = require('hyperdht/testnet')
+const { options } = require('../lib/run')
 const { start, freePort, free, nodeOf, modeOf, POSIX, BIN } = require('./helpers')
 
 test('the push gateway will not start without a Firebase credential or --dry-run', async (t) => {
@@ -20,6 +21,26 @@ test('the push gateway will not start without a Firebase credential or --dry-run
   })
   t.is(run.status, 2, 'exits 2, which systemd does not restart')
   t.ok(run.stderr.includes('Firebase Cloud Messaging'), 'says what it needs')
+})
+
+test('its own blind peers mean nothing without the licence check: the gateway will not start', async (t) => {
+  const run = spawnSync(
+    process.execPath,
+    [BIN, 'run', 'push-gateway', '--dry-run', '--data', await t.tmp()],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        CAPY_KIT_PUSH_OWN_BLIND_PEERS: IdEnc.normalize(crypto.randomBytes(32))
+      }
+    }
+  )
+  t.is(run.status, 2)
+  t.ok(run.stdout.includes('capy-enterprise, which is not installed'), 'says why')
+  t.exception(
+    () => options('push-gateway', {}, { CAPY_KIT_PUSH_OWN_BLIND_PEERS: 'not a key' }),
+    /A blind peer key is/
+  )
 })
 
 test('the push gateway names the credential by its path only, in a private config', async (t) => {
@@ -50,6 +71,74 @@ test("a blind peer forwards a device's push to the gateway, which sees only a se
     bootstrap,
     args: ['--dry-run', '--port', String(await freePort())]
   })
+  const { core, roomKey, sent } = await push(t, bootstrap, gateway)
+  await sent
+
+  const line = await gateway.until((l) => l.includes('"msg":"dry-run push"'), 'a push', 30000)
+  const { message } = JSON.parse(line)
+  t.is(
+    message.topic,
+    b4a.toString(crypto.discoveryKey(roomKey), 'hex'),
+    "the topic, from the room's key"
+  )
+  t.is(message.apns.headers['apns-topic'], 'dev.ciranda.capy')
+  t.absent(line.includes('a secret message'), 'not the message')
+  t.absent(line.includes(b4a.toString(core.key, 'hex')), "not the core's key")
+  t.absent(
+    gateway.lines.some((l) => l.includes('licensed')),
+    'no licence check without it'
+  )
+})
+
+test('with capy-enterprise beside it, the gateway lets its licence check decide each forward', async (t) => {
+  const { bootstrap } = await createTestnet(3, t.teardown)
+  const modules = await t.tmp()
+  const plugin = path.join(modules, 'capy-enterprise')
+  fs.mkdirSync(plugin)
+  fs.writeFileSync(
+    path.join(plugin, 'package.json'),
+    JSON.stringify({ name: 'capy-enterprise', exports: { './push-gateway': './push-gateway.js' } })
+  )
+  fs.writeFileSync(
+    path.join(plugin, 'push-gateway.js'),
+    `module.exports = ({ router, dir, own }) => {
+  console.log('check in ' + dir + ', ' + own.length + ' of its own')
+  router.use({
+    onrequest(ctx, next) {
+      if (ctx.method !== 'forward-push') return next()
+      console.log('refused a forward')
+      throw new Error('No licence covers this blind peer')
+    }
+  })
+}
+`
+  )
+  const data = await t.tmp()
+  const gateway = await start(t, 'push-gateway', {
+    data,
+    bootstrap,
+    env: {
+      NODE_PATH: modules,
+      CAPY_KIT_PUSH_OWN_BLIND_PEERS: IdEnc.normalize(crypto.randomBytes(32))
+    },
+    args: ['--dry-run', '--port', String(await freePort())]
+  })
+  t.ok(
+    gateway.lines.includes('check in ' + path.join(data, 'push-gateway') + ', 1 of its own'),
+    'loaded, in its folder, with its own blind peers'
+  )
+  t.ok(gateway.lines.some((l) => l.includes('Forwarding only for licensed organizations')))
+
+  const { sent } = await push(t, bootstrap, gateway)
+  await t.exception(sent, 'the device hears the blind peer could not forward it')
+  await gateway.until((l) => l === 'refused a forward', 'the check', 30000)
+  t.absent(
+    gateway.lines.some((l) => l.includes('dry-run push')),
+    'nothing sent'
+  )
+})
+
+async function push(t, bootstrap, gateway) {
   const peer = await start(t, 'blind-peer', {
     data: await t.tmp(),
     bootstrap,
@@ -73,19 +162,8 @@ test("a blind peer forwards a device's push to the gateway, which sees only a se
   const target = IdEnc.decode(peer.key)
   await peering.addCore(core, { target })
   const roomKey = b4a.alloc(32, 1)
-  await peering.sendNotification(core, { roomKey, target })
-
-  const line = await gateway.until((l) => l.includes('"msg":"dry-run push"'), 'a push', 30000)
-  const { message } = JSON.parse(line)
-  t.is(
-    message.topic,
-    b4a.toString(crypto.discoveryKey(roomKey), 'hex'),
-    "the topic, from the room's key"
-  )
-  t.is(message.apns.headers['apns-topic'], 'dev.ciranda.capy')
-  t.absent(line.includes('a secret message'), 'not the message')
-  t.absent(line.includes(b4a.toString(core.key, 'hex')), "not the core's key")
-})
+  return { core, roomKey, sent: peering.sendNotification(core, { roomKey, target }) }
+}
 
 test('the push gateway keeps the key blind-push-gateway-cli gave it, on its own UDP port', async (t) => {
   const { bootstrap } = await createTestnet(3, t.teardown)
