@@ -110,6 +110,8 @@ A push gateway sends through Firebase, and Firebase only accepts a credential of
 - **Forward to Ciranda's gateway.** Start your blind peer with the key of Ciranda's push gateway: `curl ... | sudo CAPY_KIT_PUSH_GATEWAY_KEYS=<its key> bash` (Docker: `CAPY_KIT_PUSH_GATEWAY_KEYS` in `.env`). Your blind peer seals each push before it leaves your server; Ciranda's gateway, Firebase and Apple see only the sealed push, its topic and the time.
 - **No pushes.** Leave `CAPY_KIT_PUSH_GATEWAY_KEYS` empty. Phones get new messages when Capy is open.
 
+Ciranda's gateway forwards an organization's pushes only under its Capy Enterprise licence: each device of the organization registers its blind peers there with the licence, which the gateway checks offline. That check is in Ciranda's capy-enterprise, which `lib/push-gateway.js` loads only when it is installed beside capy-kit; without it the push gateway forwards for every blind peer, as before.
+
 Run a push gateway of your own only if you ship your own build of the Capy app with its own Firebase project: `curl ... | sudo CAPY_KIT_PUSH_CREDENTIAL=/root/service-account.json bash -s -- push-gateway`, then start your blind peers with its key. The script copies the file to `/etc/capy-kit/push/`, a folder the relay and the blind peer cannot see. With Docker, put the file next to `docker-compose.yml` as `firebase.json`, readable by the container's user (`sudo chown 1000 firebase.json`), and run `docker compose --profile push up -d`.
 
 ## A DHT of your own

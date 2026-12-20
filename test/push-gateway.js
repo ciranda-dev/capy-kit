@@ -50,6 +50,71 @@ test("a blind peer forwards a device's push to the gateway, which sees only a se
     bootstrap,
     args: ['--dry-run', '--port', String(await freePort())]
   })
+  const { core, roomKey, sent } = await push(t, bootstrap, gateway)
+  await sent
+
+  const line = await gateway.until((l) => l.includes('"msg":"dry-run push"'), 'a push', 30000)
+  const { message } = JSON.parse(line)
+  t.is(
+    message.topic,
+    b4a.toString(crypto.discoveryKey(roomKey), 'hex'),
+    "the topic, from the room's key"
+  )
+  t.is(message.apns.headers['apns-topic'], 'dev.ciranda.capy')
+  t.absent(line.includes('a secret message'), 'not the message')
+  t.absent(line.includes(b4a.toString(core.key, 'hex')), "not the core's key")
+  t.absent(
+    gateway.lines.some((l) => l.includes('licensed')),
+    'no licence check without it'
+  )
+})
+
+test('with capy-enterprise beside it, the gateway lets its licence check decide each forward', async (t) => {
+  const { bootstrap } = await createTestnet(3, t.teardown)
+  const modules = await t.tmp()
+  const plugin = path.join(modules, 'capy-enterprise')
+  fs.mkdirSync(plugin)
+  fs.writeFileSync(
+    path.join(plugin, 'package.json'),
+    JSON.stringify({ name: 'capy-enterprise', exports: { './push-gateway': './push-gateway.js' } })
+  )
+  fs.writeFileSync(
+    path.join(plugin, 'push-gateway.js'),
+    `module.exports = ({ router, dir }) => {
+  console.log('check in ' + dir)
+  router.use({
+    onrequest(ctx, next) {
+      if (ctx.method !== 'forward-push') return next()
+      console.log('refused a forward')
+      throw new Error('No licence covers this blind peer')
+    }
+  })
+}
+`
+  )
+  const data = await t.tmp()
+  const gateway = await start(t, 'push-gateway', {
+    data,
+    bootstrap,
+    env: { NODE_PATH: modules },
+    args: ['--dry-run', '--port', String(await freePort())]
+  })
+  t.ok(
+    gateway.lines.includes('check in ' + path.join(data, 'push-gateway')),
+    'loaded, in its folder'
+  )
+  t.ok(gateway.lines.some((l) => l.includes('Forwarding only for licensed organizations')))
+
+  const { sent } = await push(t, bootstrap, gateway)
+  await t.exception(sent, 'the device hears the blind peer could not forward it')
+  await gateway.until((l) => l === 'refused a forward', 'the check', 30000)
+  t.absent(
+    gateway.lines.some((l) => l.includes('dry-run push')),
+    'nothing sent'
+  )
+})
+
+async function push(t, bootstrap, gateway) {
   const peer = await start(t, 'blind-peer', {
     data: await t.tmp(),
     bootstrap,
@@ -73,19 +138,8 @@ test("a blind peer forwards a device's push to the gateway, which sees only a se
   const target = IdEnc.decode(peer.key)
   await peering.addCore(core, { target })
   const roomKey = b4a.alloc(32, 1)
-  await peering.sendNotification(core, { roomKey, target })
-
-  const line = await gateway.until((l) => l.includes('"msg":"dry-run push"'), 'a push', 30000)
-  const { message } = JSON.parse(line)
-  t.is(
-    message.topic,
-    b4a.toString(crypto.discoveryKey(roomKey), 'hex'),
-    "the topic, from the room's key"
-  )
-  t.is(message.apns.headers['apns-topic'], 'dev.ciranda.capy')
-  t.absent(line.includes('a secret message'), 'not the message')
-  t.absent(line.includes(b4a.toString(core.key, 'hex')), "not the core's key")
-})
+  return { core, roomKey, sent: peering.sendNotification(core, { roomKey, target }) }
+}
 
 test('the push gateway keeps the key blind-push-gateway-cli gave it, on its own UDP port', async (t) => {
   const { bootstrap } = await createTestnet(3, t.teardown)
