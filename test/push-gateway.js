@@ -11,6 +11,7 @@ const IdEnc = require('hypercore-id-encoding')
 const crypto = require('hypercore-crypto')
 const BlindPeering = require('blind-peering')
 const createTestnet = require('hyperdht/testnet')
+const { options } = require('../lib/run')
 const { start, freePort, free, nodeOf, modeOf, POSIX, BIN } = require('./helpers')
 
 test('the push gateway will not start without a Firebase credential or --dry-run', async (t) => {
@@ -20,6 +21,26 @@ test('the push gateway will not start without a Firebase credential or --dry-run
   })
   t.is(run.status, 2, 'exits 2, which systemd does not restart')
   t.ok(run.stderr.includes('Firebase Cloud Messaging'), 'says what it needs')
+})
+
+test('its own blind peers mean nothing without the licence check: the gateway will not start', async (t) => {
+  const run = spawnSync(
+    process.execPath,
+    [BIN, 'run', 'push-gateway', '--dry-run', '--data', await t.tmp()],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        CAPY_KIT_PUSH_OWN_BLIND_PEERS: IdEnc.normalize(crypto.randomBytes(32))
+      }
+    }
+  )
+  t.is(run.status, 2)
+  t.ok(run.stdout.includes('capy-enterprise, which is not installed'), 'says why')
+  t.exception(
+    () => options('push-gateway', {}, { CAPY_KIT_PUSH_OWN_BLIND_PEERS: 'not a key' }),
+    /A blind peer key is/
+  )
 })
 
 test('the push gateway names the credential by its path only, in a private config', async (t) => {
@@ -80,8 +101,8 @@ test('with capy-enterprise beside it, the gateway lets its licence check decide 
   )
   fs.writeFileSync(
     path.join(plugin, 'push-gateway.js'),
-    `module.exports = ({ router, dir }) => {
-  console.log('check in ' + dir)
+    `module.exports = ({ router, dir, own }) => {
+  console.log('check in ' + dir + ', ' + own.length + ' of its own')
   router.use({
     onrequest(ctx, next) {
       if (ctx.method !== 'forward-push') return next()
@@ -96,12 +117,15 @@ test('with capy-enterprise beside it, the gateway lets its licence check decide 
   const gateway = await start(t, 'push-gateway', {
     data,
     bootstrap,
-    env: { NODE_PATH: modules },
+    env: {
+      NODE_PATH: modules,
+      CAPY_KIT_PUSH_OWN_BLIND_PEERS: IdEnc.normalize(crypto.randomBytes(32))
+    },
     args: ['--dry-run', '--port', String(await freePort())]
   })
   t.ok(
-    gateway.lines.includes('check in ' + path.join(data, 'push-gateway')),
-    'loaded, in its folder'
+    gateway.lines.includes('check in ' + path.join(data, 'push-gateway') + ', 1 of its own'),
+    'loaded, in its folder, with its own blind peers'
   )
   t.ok(gateway.lines.some((l) => l.includes('Forwarding only for licensed organizations')))
 

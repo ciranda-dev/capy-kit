@@ -171,12 +171,14 @@ ensure_user() {
 }
 
 write_env() {
-	local storage keys nodes ip url
+	local storage keys own nodes ip url
 	storage=${CAPY_KIT_MAX_STORAGE:-$(saved CAPY_KIT_MAX_STORAGE)}
 	storage=${storage:-20000}
 	[[ $storage =~ ^[0-9]+$ ]] || die "CAPY_KIT_MAX_STORAGE must be a number of MB, not $storage"
 	keys=${CAPY_KIT_PUSH_GATEWAY_KEYS-$(saved CAPY_KIT_PUSH_GATEWAY_KEYS)}
 	[[ $keys =~ ^[0-9a-zA-Z,\ ]*$ ]] || die "CAPY_KIT_PUSH_GATEWAY_KEYS must be keys separated by spaces or commas"
+	own=${CAPY_KIT_PUSH_OWN_BLIND_PEERS-$(saved CAPY_KIT_PUSH_OWN_BLIND_PEERS)}
+	[[ $own =~ ^[0-9a-zA-Z,\ ]*$ ]] || die "CAPY_KIT_PUSH_OWN_BLIND_PEERS must be keys separated by spaces or commas"
 	nodes=${CAPY_KIT_BOOTSTRAP-$(saved CAPY_KIT_BOOTSTRAP)}
 	[[ -z $nodes || $nodes =~ ^(private|public)([[:blank:],]+[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{1,5})+[[:blank:],]*$ ]] ||
 		die "CAPY_KIT_BOOTSTRAP is \"private\" or \"public\", then each bootstrap node as IPv4:port, not $nodes"
@@ -191,6 +193,8 @@ write_env() {
 CAPY_KIT_MAX_STORAGE=$storage
 # The push gateway(s) the blind peer forwards pushes to, z32 or hex, separated by spaces.
 CAPY_KIT_PUSH_GATEWAY_KEYS="$keys"
+# With capy-enterprise's licence check: the push gateway's own blind peers, which forward with no licence.
+CAPY_KIT_PUSH_OWN_BLIND_PEERS="$own"
 # The company's bootstrap nodes: "private" or "public", then IPv4:port each; empty for the public DHT alone.
 CAPY_KIT_BOOTSTRAP="$nodes"
 # This server's public IPv4 address, for its bootstrap node in private mode.

@@ -61,14 +61,15 @@ Blind peer    q8sd...p1ao
 
 To install only some pieces, name them at the end: `curl ... | sudo bash -s -- relay`, `-- blind-peer`, `-- push-gateway`, `-- bootstrap` or `-- watch-gateway`. Run it again later with another name to add that piece: the pieces already installed keep their keys and run on, and restart only when the settings changed. `sudo capy-kit uninstall bootstrap` (or any piece) removes one piece and leaves the others. Settings go after `sudo`, which drops the environment: `curl ... | sudo CAPY_KIT_MAX_STORAGE=50000 bash`.
 
-| Setting                      |                                                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `CAPY_KIT_MAX_STORAGE`       | Most the blind peer keeps, in MB (20000)                                                                                    |
-| `CAPY_KIT_PUSH_GATEWAY_KEYS` | The push gateway the blind peer forwards pushes to ([Push notifications](#push-notifications))                              |
-| `CAPY_KIT_PUSH_CREDENTIAL`   | `push-gateway` only: the Firebase service account file of your own app build                                                |
-| `CAPY_KIT_BOOTSTRAP`         | Your company's bootstrap nodes, the line you paste in Capy ([A DHT of your own](#a-dht-of-your-own)); empty: the public DHT |
-| `CAPY_KIT_PUBLIC_IP`         | `bootstrap` only, in private mode: this server's public IPv4 address                                                        |
-| `CAPY_KIT_WATCH_GATEWAY_URL` | `watch-gateway` only: the https address your reverse proxy serves it at ([Apple Watch](#apple-watch))                       |
+| Setting                         |                                                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `CAPY_KIT_MAX_STORAGE`          | Most the blind peer keeps, in MB (20000)                                                                                    |
+| `CAPY_KIT_PUSH_GATEWAY_KEYS`    | The push gateway the blind peer forwards pushes to ([Push notifications](#push-notifications))                              |
+| `CAPY_KIT_PUSH_CREDENTIAL`      | `push-gateway` only: the Firebase service account file of your own app build                                                |
+| `CAPY_KIT_PUSH_OWN_BLIND_PEERS` | `push-gateway` with capy-enterprise's licence check only: the blind peers that forward with no licence                      |
+| `CAPY_KIT_BOOTSTRAP`            | Your company's bootstrap nodes, the line you paste in Capy ([A DHT of your own](#a-dht-of-your-own)); empty: the public DHT |
+| `CAPY_KIT_PUBLIC_IP`            | `bootstrap` only, in private mode: this server's public IPv4 address                                                        |
+| `CAPY_KIT_WATCH_GATEWAY_URL`    | `watch-gateway` only: the https address your reverse proxy serves it at ([Apple Watch](#apple-watch))                       |
 
 You can read the script before you run it: [install.sh](install.sh), or `curl -fsSLO https://raw.githubusercontent.com/ciranda-dev/capy-kit/main/install.sh`, then `sudo bash install.sh`. It:
 
@@ -110,7 +111,7 @@ A push gateway sends through Firebase, and Firebase only accepts a credential of
 - **Forward to Ciranda's gateway.** Start your blind peer with the key of Ciranda's push gateway: `curl ... | sudo CAPY_KIT_PUSH_GATEWAY_KEYS=<its key> bash` (Docker: `CAPY_KIT_PUSH_GATEWAY_KEYS` in `.env`). Your blind peer seals each push before it leaves your server; Ciranda's gateway, Firebase and Apple see only the sealed push, its topic and the time.
 - **No pushes.** Leave `CAPY_KIT_PUSH_GATEWAY_KEYS` empty. Phones get new messages when Capy is open.
 
-Ciranda's gateway forwards an organization's pushes only under its Capy Enterprise licence: each device of the organization registers its blind peers there with the licence, which the gateway checks offline. That check is in Ciranda's capy-enterprise, which `lib/push-gateway.js` loads only when it is installed beside capy-kit; without it the push gateway forwards for every blind peer, as before.
+Ciranda's gateway forwards an organization's pushes only under its Capy Enterprise licence: each device of the organization registers its blind peers there with the licence, which the gateway checks offline. That check is in Ciranda's capy-enterprise, which `lib/push-gateway.js` loads only when Node finds it from capy-kit (for example in `/usr/local/libexec/node_modules`, which an update of capy-kit leaves alone); without it the push gateway forwards for every blind peer, as before, and `CAPY_KIT_PUSH_OWN_BLIND_PEERS` (the blind peers that forward with no licence) stops it from starting.
 
 Run a push gateway of your own only if you ship your own build of the Capy app with its own Firebase project: `curl ... | sudo CAPY_KIT_PUSH_CREDENTIAL=/root/service-account.json bash -s -- push-gateway`, then start your blind peers with its key. The script copies the file to `/etc/capy-kit/push/`, a folder the relay and the blind peer cannot see. With Docker, put the file next to `docker-compose.yml` as `firebase.json`, readable by the container's user (`sudo chown 1000 firebase.json`), and run `docker compose --profile push up -d`.
 
