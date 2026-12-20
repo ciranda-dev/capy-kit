@@ -4,6 +4,7 @@
 set -euo pipefail
 
 readonly CAPY_KIT_VERSION=0.1.0
+readonly CAPY_KIT_SHA256=${CAPY_KIT_TARBALL_SHA256:-89f3113706d6519a525a0dcd828a05a430be31f42bbd08ed588031a3a98b8b97}
 readonly NODE_VERSION=26.15.0
 readonly NODE_SHA256_x64=a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0
 readonly NODE_SHA256_arm64=7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67
@@ -125,8 +126,10 @@ install_app() {
 	printf '%s  %s\n' "$sum" "$tmp/node.tar.gz" | sha256sum -c --quiet - || die "the Node.js download does not match its checksum"
 	tar -C "$tmp" -xzf "$tmp/node.tar.gz"
 	mkdir "$tmp/app"
-	curl -fsSL --retry 3 "$TARBALL_URL" | tar -C "$tmp/app" -xz --strip-components=1 ||
+	curl -fsSL --retry 3 -o "$tmp/capy-kit.tar.gz" "$TARBALL_URL" ||
 		die "could not download capy-kit from $TARBALL_URL; run the command again"
+	printf '%s  %s\n' "$CAPY_KIT_SHA256" "$tmp/capy-kit.tar.gz" | sha256sum -c --quiet - || die "the capy-kit download does not match its checksum"
+	tar -C "$tmp/app" -xzf "$tmp/capy-kit.tar.gz" --strip-components=1
 	# No install scripts: Holepunch's native modules come prebuilt for Linux in their packages.
 	(cd "$tmp/app" && PATH=$tmp/$dist/bin:$PATH npm_config_cache=$tmp/npm-cache \
 		npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) ||

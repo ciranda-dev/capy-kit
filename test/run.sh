@@ -72,6 +72,7 @@ setup() {
 	mkdir -p "$work/src/capy-kit"
 	cp -R package.json package-lock.json bin lib "$work/src/capy-kit/"
 	COPYFILE_DISABLE=1 tar --no-xattrs -C "$work/src" -czf "$work/capy-kit.tgz" capy-kit
+	TARBALL_SHA256=$(sha256sum "$work/capy-kit.tgz" | cut -d' ' -f1)
 	docker network create "$NET" >/dev/null
 	docker run -d --platform "linux/$ARCH" --name "$HARNESS" --network "$NET" -v "$work:/w" "$NODE_IMAGE" sleep infinity >/dev/null
 	docker exec "$HARNESS" bash -c 'cp -R /w/src/capy-kit /w/app && cd /w/app && npm ci --ignore-scripts --omit=dev --no-audit --no-fund --loglevel=error'
@@ -107,7 +108,7 @@ use_image() {
 }
 
 run_install() {
-	local name=$1 env=(-e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh)
+	local name=$1 env=(-e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e "CAPY_KIT_TARBALL_SHA256=$TARBALL_SHA256" -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh)
 	shift
 	while [[ $# -gt 0 && $1 != -- ]]; do
 		env+=(-e "$1")
@@ -246,7 +247,7 @@ test_install() {
 	docker restart "$C" >/dev/null
 	booted
 	wait_for "$name: all three run after the reboot" bash -c "docker exec $C capy-kit status | grep -c ': active, key' | grep -qx 3"
-	check "$name: update" run_logged "$name-update" docker exec -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh -e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz "$C" capy-kit update
+	check "$name: update" run_logged "$name-update" docker exec -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh -e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e "CAPY_KIT_TARBALL_SHA256=$TARBALL_SHA256" "$C" capy-kit update
 	check "$name: same keys after install, reboot and update" test "$(key_of relay) $(key_of blind-peer)" = "$relay $peer"
 	check "$name: the relay works after reboot and update" reach relay "$relay"
 	check "$name: stop is clean" bash -c "docker exec $C systemctl stop capy-kit-relay && ! docker exec $C systemctl is-failed --quiet capy-kit-relay"
