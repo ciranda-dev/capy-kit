@@ -1,5 +1,6 @@
 const test = require('brittle')
 const fs = require('fs')
+const crypto = require('crypto')
 const http = require('http')
 const path = require('path')
 const { spawnSync, spawn } = require('child_process')
@@ -8,6 +9,11 @@ const { start, twoPorts, nodeOf, modeOf, POSIX, BIN } = require('./helpers')
 const { options, run } = require('../lib/run')
 
 const env = { CAPY_KIT_WATCH_GATEWAY_URL: 'https://watch.example.com' }
+const APNS = {
+  CAPY_KIT_WATCH_APNS_KEY_ID: 'ABCDE12345',
+  CAPY_KIT_WATCH_APNS_TEAM_ID: 'FGHIJ67890',
+  CAPY_KIT_WATCH_APNS_TOPIC: 'dev.example.watch'
+}
 
 test('a watch reaches a server of the DHT through the watch gateway, which keeps its files to itself', async (t) => {
   const testnet = await createTestnet(3, t.teardown)
@@ -117,6 +123,92 @@ test('a watch gateway served under a path keeps its path', async (t) => {
     testnet.bootstrap
   )
   t.ok(reached.ok, `capy-kit check watch-gateway reaches it there: ${reached.output}`)
+})
+
+test("with the watch app's APNs key, the watch gateway turns push on and prints the key its blind peer takes", async (t) => {
+  const testnet = await createTestnet(3, t.teardown)
+  const data = await t.tmp()
+  const apnsKey = path.join(await t.tmp(), 'AuthKey_ABCDE12345.p8')
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  fs.writeFileSync(apnsKey, privateKey.export({ type: 'pkcs8', format: 'pem' }))
+  const gateway = await start(t, 'watch-gateway', {
+    data,
+    bootstrap: testnet.bootstrap,
+    env: { ...env, ...APNS },
+    args: ['--port', '0', '--apns-key', apnsKey]
+  })
+  const line = await gateway.until((l) => l.startsWith('Watch push key: '), 'its push key')
+  const key = line.slice('Watch push key: '.length)
+
+  const dir = path.join(data, 'watch-gateway')
+  const config = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))
+  t.alike(
+    config.push,
+    {
+      enabled: true,
+      apns: {
+        keyPath: apnsKey,
+        keyId: 'ABCDE12345',
+        teamId: 'FGHIJ67890',
+        topic: 'dev.example.watch',
+        environment: 'production'
+      },
+      alert: { title: 'Capy', body: 'Something new' }
+    },
+    'push on, through APNs production with the key it was given'
+  )
+
+  const printed = spawnSync(process.execPath, [BIN, 'key', 'watch-gateway', '--data', data], {
+    env: { ...process.env, ...env, ...APNS },
+    encoding: 'utf8'
+  })
+  t.is(
+    printed.stdout,
+    `Watch push      ${key}\nWatch gateway   https://watch.example.com/v1/relay\n`,
+    'capy-kit key prints the push key and the address'
+  )
+
+  const res = await fetch(new URL('/v1/push/register', await relayOf(gateway)), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'ab'.repeat(32), topics: ['cd'.repeat(32)] })
+  })
+  t.is(res.status, 200, 'a watch registers its APNs token')
+  t.is(await gateway.stop(), 0, 'stops cleanly on SIGTERM')
+
+  const off = await start(t, 'watch-gateway', {
+    data,
+    bootstrap: testnet.bootstrap,
+    env,
+    args: ['--port', '0']
+  })
+  await relayOf(off)
+  const again = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))
+  t.absent(again.push, 'push off again without the APNs settings')
+  t.absent(fs.existsSync(path.join(dir, 'public-key')), 'and no push key left for capy-kit key')
+})
+
+test('push for the watches needs the APNs key file and well-formed ids', async (t) => {
+  const missing = path.join(await t.tmp(), 'none.p8')
+  t.exception(
+    () => run(options('watch-gateway', {}, { ...env, ...APNS })),
+    /APNs key file/,
+    'no key file'
+  )
+  t.exception(
+    () => run(options('watch-gateway', { apnsKey: missing }, { ...env, ...APNS })),
+    /APNs key file/,
+    'a key file that is not there'
+  )
+  t.exception(
+    () => options('watch-gateway', {}, { ...env, ...APNS, CAPY_KIT_WATCH_APNS_TEAM_ID: 'team' }),
+    /10-character ids/
+  )
+  t.exception(
+    () => options('watch-gateway', {}, { ...env, ...APNS, CAPY_KIT_WATCH_APNS_TOPIC: '' }),
+    /bundle id/
+  )
+  t.is(options('relay', {}, APNS).apns, null, 'only the watch gateway reads them')
 })
 
 async function relayOf(gateway) {

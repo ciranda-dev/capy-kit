@@ -192,6 +192,22 @@ With Docker: `CAPY_KIT_WATCH_GATEWAY_URL` in `.env` and `docker compose --profil
 
 Watches that use your gateway get no pushes: a watch push goes through Apple's push service with the key of the watch app's Apple developer team, which only the app's maker has, so your gateway runs with push off. Those watches get new messages when Capy is open on the wrist.
 
+The maker of a watch app build (Ciranda for Capy's, or a company that ships its own) turns push on with that team's APNs key (Apple Developer, Keys, the key with Apple Push Notifications service), for TestFlight and App Store builds:
+
+```sh
+sudo CAPY_KIT_WATCH_APNS_KEY=AuthKey_<KEYID>.p8 CAPY_KIT_WATCH_APNS_KEY_ID=<KEYID> \
+  CAPY_KIT_WATCH_APNS_TEAM_ID=<TEAMID> CAPY_KIT_WATCH_APNS_TOPIC=<the watch app's bundle id> \
+  bash install.sh watch-gateway
+```
+
+The key goes to `/etc/capy-kit/watch-push/apns.p8`, which only the watch gateway can read. The proxy then also passes `/v1/push/register` (bodies up to 16 KB), where a watch registers its APNs token. UDP 49803 is opened, so blind peers reach the gateway's push receiver, and `capy-kit key` prints its key:
+
+```text
+Watch push      <key>
+```
+
+Start a blind peer of its own with that key as its only push gateway (`CAPY_KIT_PUSH_GATEWAY_KEYS` on another kit server, or blind-peer-cli's `--push-gateway-key`): a blind peer sends each push to one of its gateways, so the phones' gateway and this one never share a blind peer. Capy names that blind peer for watch pushes.
+
 ## Update
 
 ```sh
@@ -228,13 +244,13 @@ Capy Enterprise (organizations, roles, seats and licenses for a company) is a co
 |                 |                                                                                                                                                                                                            |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Program         | `/usr/local/libexec/capy-kit/`: Node.js and capy-kit, run as `capy-kit run <piece>`                                                                                                                        |
-| Settings        | `/etc/capy-kit/capy-kit.env`; the push gateway's credential in `/etc/capy-kit/push/firebase.json`                                                                                                          |
+| Settings        | `/etc/capy-kit/capy-kit.env`; the push gateway's credential in `/etc/capy-kit/push/firebase.json`, the watch gateway's APNs key in `/etc/capy-kit/watch-push/apns.p8`                                      |
 | Keys and data   | `/var/lib/capy-kit/<piece>/`, readable only by the `capy-kit` user; `public-key` holds the key                                                                                                             |
 | Logs            | `journalctl -u capy-kit-relay` (and `-blind-peer`, `-push-gateway`, `-bootstrap`, `-watch-gateway`): each service's own log, as Holepunch writes it                                                        |
 | Versions        | blind-relay-service 2.3.0, blind-peer 3.22.0, blind-push-gateway 1.0.0, hyperdht 6.37.0, capy-watch-gateway 0.1.0, Node.js 26.15.0                                                                         |
 | Blind peer      | Holepunch's blind-peer library, started by `lib/blind-peer.js` with the settings of blind-peer-cli, which takes no bootstrap nodes; its key and storage are the same as with blind-peer-cli                |
 | Push gateway    | Holepunch's blind-push-gateway library, started by `lib/push-gateway.js` with the settings of blind-push-gateway-cli, which takes no port; its key and storage are the same as with blind-push-gateway-cli |
-| Ports           | UDP 49737 relay, 49738 blind peer, 49804 push gateway, 49742 and 49743 bootstrap node, 49803 the watch gateway's DHT node (outgoing only); TCP 127.0.0.1:8443 watch gateway                                |
+| Ports           | UDP 49737 relay, 49738 blind peer, 49804 push gateway, 49742 and 49743 bootstrap node, 49803 the watch gateway's DHT node (outgoing only, open with push on); TCP 127.0.0.1:8443 watch gateway             |
 | A wrong setting | The piece exits with code 2 and systemd does not restart it: `journalctl -u capy-kit-<piece>` says which setting, then fix it in `/etc/capy-kit/capy-kit.env` and run `sudo capy-kit install`              |
 
 The pieces run on a Linux server because they need a public address; your company's devices can be on macOS, Windows, Linux, iOS or Android.
