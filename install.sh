@@ -20,6 +20,8 @@ readonly CONF=/etc/capy-kit
 readonly ENV_FILE=$CONF/capy-kit.env
 readonly PUSH_DIR=$CONF/push
 readonly CREDENTIAL=$PUSH_DIR/firebase.json
+readonly WATCH_PUSH_DIR=$CONF/watch-push
+readonly APNS_KEY=$WATCH_PUSH_DIR/apns.p8
 readonly STATE=/var/lib/capy-kit
 readonly SERVICES=(bootstrap relay blind-peer push-gateway watch-gateway)
 
@@ -62,6 +64,8 @@ ports_of() {
 	blind-peer) say 49738 ;;
 	push-gateway) say 49804 ;;
 	bootstrap) say 49742 49743 ;;
+	# with push on, blind peers reach its push receiver on its DHT node
+	watch-gateway) if [[ -n $(saved CAPY_KIT_WATCH_APNS_KEY_ID) ]]; then say 49803; fi ;;
 	esac
 }
 
@@ -171,7 +175,7 @@ ensure_user() {
 }
 
 write_env() {
-	local storage keys own nodes ip url
+	local storage keys own nodes ip url apns_id team topic
 	storage=${CAPY_KIT_MAX_STORAGE:-$(saved CAPY_KIT_MAX_STORAGE)}
 	storage=${storage:-20000}
 	[[ $storage =~ ^[0-9]+$ ]] || die "CAPY_KIT_MAX_STORAGE must be a number of MB, not $storage"
@@ -186,6 +190,14 @@ write_env() {
 	[[ $ip =~ ^[0-9.]*$ ]] || die "CAPY_KIT_PUBLIC_IP is this server's public IPv4 address, not $ip"
 	url=${CAPY_KIT_WATCH_GATEWAY_URL-$(saved CAPY_KIT_WATCH_GATEWAY_URL)}
 	[[ -z $url || $url =~ ^https://[^[:space:]\"\$\`\\]+$ ]] || die "CAPY_KIT_WATCH_GATEWAY_URL is the watch gateway's https address, not $url"
+	apns_id=${CAPY_KIT_WATCH_APNS_KEY_ID-$(saved CAPY_KIT_WATCH_APNS_KEY_ID)}
+	team=${CAPY_KIT_WATCH_APNS_TEAM_ID-$(saved CAPY_KIT_WATCH_APNS_TEAM_ID)}
+	topic=${CAPY_KIT_WATCH_APNS_TOPIC-$(saved CAPY_KIT_WATCH_APNS_TOPIC)}
+	[[ $apns_id =~ ^([A-Z0-9]{10})?$ && $team =~ ^([A-Z0-9]{10})?$ ]] ||
+		die "CAPY_KIT_WATCH_APNS_KEY_ID and CAPY_KIT_WATCH_APNS_TEAM_ID are the 10-character ids Apple shows for the APNs key and the team"
+	[[ $topic =~ ^[A-Za-z0-9.-]{0,155}$ ]] || die "CAPY_KIT_WATCH_APNS_TOPIC is the watch app's bundle id, not $topic"
+	[[ -z $apns_id || (-n $team && -n $topic) ]] ||
+		die "push for the watches needs CAPY_KIT_WATCH_APNS_TEAM_ID and CAPY_KIT_WATCH_APNS_TOPIC (the watch app's bundle id) with its Key ID"
 	install -d -m 0755 "$CONF"
 	cat >"$ENV_FILE.new" <<EOF
 # Settings of capy-kit's services. Change them, then run: sudo capy-kit install
@@ -201,19 +213,23 @@ CAPY_KIT_BOOTSTRAP="$nodes"
 CAPY_KIT_PUBLIC_IP="$ip"
 # The https address your reverse proxy serves the watch gateway at.
 CAPY_KIT_WATCH_GATEWAY_URL="$url"
+# Push for the watches, only with the watch app's own APNs key: its Key ID, the Team ID and the app's bundle id.
+CAPY_KIT_WATCH_APNS_KEY_ID="$apns_id"
+CAPY_KIT_WATCH_APNS_TEAM_ID="$team"
+CAPY_KIT_WATCH_APNS_TOPIC="$topic"
 EOF
 	chmod 0644 "$ENV_FILE.new"
 	mv "$ENV_FILE.new" "$ENV_FILE"
 }
 
 write_unit() {
-	local service=$1 title args hide="InaccessiblePaths=$PUSH_DIR"
+	local service=$1 title args hide="InaccessiblePaths=$PUSH_DIR $WATCH_PUSH_DIR" more=''
 	case $service in
 	relay) title='Blind relay (blind-relay-service)' args='--port 49737' ;;
 	blind-peer) title='Blind peer (blind-peer)' args='--port 49738' ;;
-	push-gateway) title='Push gateway (blind-push-gateway)' args="--credential $CREDENTIAL --port 49804" hide='' ;;
+	push-gateway) title='Push gateway (blind-push-gateway)' args="--credential $CREDENTIAL --port 49804" hide="InaccessiblePaths=$WATCH_PUSH_DIR" ;;
 	bootstrap) title='Bootstrap node (hyperdht)' args='--port 49742' ;;
-	watch-gateway) title='Watch gateway (capy-watch-gateway)' args='--port 8443' ;;
+	watch-gateway) title='Watch gateway (capy-watch-gateway)' args='--port 8443' hide="InaccessiblePaths=$PUSH_DIR" more="Environment=CAPY_KIT_WATCH_APNS_KEY=$APNS_KEY" ;;
 	esac
 	cat >"$(unit_of "$service")" <<EOF
 # Installed by capy-kit (https://github.com/ciranda-dev/capy-kit); "capy-kit update" rewrites it.
@@ -230,6 +246,7 @@ ExecStart=$NODE $APP/bin/capy-kit.js run $service $args
 Environment=CAPY_KIT_DATA=$STATE
 EnvironmentFile=$ENV_FILE
 $hide
+$more
 Restart=on-failure
 RestartSec=5s
 RestartPreventExitStatus=2
@@ -310,8 +327,9 @@ start_service() {
 	die "the $service did not start; its log is above. Please open an issue with it at https://github.com/ciranda-dev/capy-kit/issues"
 }
 
-# without the watch gateway's address: a running piece only prints it, so changing it restarts nothing
-settings() { grep -v '^CAPY_KIT_WATCH_GATEWAY_URL=' "$ENV_FILE" 2>/dev/null || true; }
+# without the watch gateway's settings: its address is only printed, and its push is its own (watch_push)
+settings() { grep -v -e '^#' -e '^CAPY_KIT_WATCH_' "$ENV_FILE" 2>/dev/null || true; }
+watch_push() { grep '^CAPY_KIT_WATCH_APNS_' "$ENV_FILE" 2>/dev/null || true; }
 
 capy_kit() {
 	CAPY_KIT_BOOTSTRAP=$(saved CAPY_KIT_BOOTSTRAP) CAPY_KIT_WATCH_GATEWAY_URL=$(saved CAPY_KIT_WATCH_GATEWAY_URL) \
@@ -321,7 +339,7 @@ capy_kit() {
 cmd_install() {
 	need_root
 	command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] || die "this server does not run systemd; use the Docker way instead (see the README)"
-	local s p before ports=() wanted=("$@") installed start=() upgraded=0
+	local s p before watch_before ports=() wanted=("$@") installed start=() upgraded=0
 	for s in "${wanted[@]}"; do is_piece "$s" || die "not a piece of capy-kit: $s (relay, blind-peer, push-gateway, bootstrap or watch-gateway)"; done
 	mapfile -t installed < <(installed_services)
 	if ((${#wanted[@]} == 0)); then
@@ -340,26 +358,36 @@ cmd_install() {
 	if [[ " ${wanted[*]} " == *" watch-gateway "* && -z ${CAPY_KIT_WATCH_GATEWAY_URL-$(saved CAPY_KIT_WATCH_GATEWAY_URL)} ]]; then
 		die "the watch gateway needs CAPY_KIT_WATCH_GATEWAY_URL: the https address your reverse proxy serves it at (see the README)"
 	fi
+	if [[ " ${wanted[*]} ${installed[*]} " == *" watch-gateway "* && -n ${CAPY_KIT_WATCH_APNS_KEY_ID-$(saved CAPY_KIT_WATCH_APNS_KEY_ID)} && ! -s ${CAPY_KIT_WATCH_APNS_KEY:-$APNS_KEY} ]]; then
+		die "push for the watches needs the watch app's APNs key: run again with CAPY_KIT_WATCH_APNS_KEY=<its AuthKey_<KEYID>.p8> (see the README)"
+	fi
 	install_packages
 	install_app
 	ensure_user
 	before=$(settings)
+	watch_before=$(watch_push)
 	write_env
 	# The pieces already here run on with their keys; they restart only to take new settings or a new version
 	for s in "${SERVICES[@]}"; do
-		if [[ " ${wanted[*]} " == *" $s "* ]] || [[ " ${installed[*]} " == *" $s "* && ($upgraded == 1 || $(settings) != "$before") ]]; then
+		if [[ " ${wanted[*]} " == *" $s "* ]] || [[ " ${installed[*]} " == *" $s "* && ($upgraded == 1 || $(settings) != "$before") ]] ||
+			[[ $s == watch-gateway && " ${installed[*]} " == *" $s "* && $(watch_push) != "$watch_before" ]]; then
 			start+=("$s")
 		fi
 	done
-	# The push gateway's alone: the other units cannot see this folder (InaccessiblePaths)
+	# Each push folder is its own piece's alone: the other units cannot see it (InaccessiblePaths)
 	install -d -m 0750 -o root -g "$NAME" "$PUSH_DIR"
 	if [[ -n ${CAPY_KIT_PUSH_CREDENTIAL:-} ]]; then
 		install -m 0640 -o root -g "$NAME" "$CAPY_KIT_PUSH_CREDENTIAL" "$CREDENTIAL"
+	fi
+	install -d -m 0750 -o root -g "$NAME" "$WATCH_PUSH_DIR"
+	if [[ -n ${CAPY_KIT_WATCH_APNS_KEY:-} ]]; then
+		install -m 0640 -o root -g "$NAME" "$CAPY_KIT_WATCH_APNS_KEY" "$APNS_KEY"
 	fi
 	install_tool
 	for s in "${start[@]}"; do write_unit "$s"; done
 	systemctl daemon-reload
 	for s in "${start[@]}"; do
+		if [[ $s == watch-gateway && -z $(saved CAPY_KIT_WATCH_APNS_KEY_ID) ]]; then close_firewall 49803; fi
 		for p in $(ports_of "$s"); do
 			ports+=("$p")
 			open_firewall "$p"
@@ -421,6 +449,7 @@ remove_service() {
 	systemctl disable --now --quiet "capy-kit-$1" 2>/dev/null || true
 	rm -f "$(unit_of "$1")"
 	for p in $(ports_of "$1"); do close_firewall "$p"; done
+	if [[ $1 == watch-gateway ]]; then close_firewall 49803; fi
 }
 
 cmd_uninstall() {
@@ -440,6 +469,7 @@ cmd_uninstall() {
 			remove_service "$s"
 			if ((purge)); then rm -rf "${STATE:?}/$s"; fi
 			if ((purge)) && [[ $s == push-gateway ]]; then rm -f "$CREDENTIAL"; fi
+			if ((purge)) && [[ $s == watch-gateway ]]; then rm -f "$APNS_KEY"; fi
 			say "Removed the $s; the other pieces run on."
 		done
 		systemctl daemon-reload

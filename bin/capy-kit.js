@@ -25,6 +25,10 @@ const runCmd = command(
   flag('--max-storage [mb]', 'Blind peer: most it keeps, in MB (CAPY_KIT_MAX_STORAGE, 20000)'),
   flag('--credential [file]', 'Push gateway: Firebase service account (CAPY_KIT_PUSH_CREDENTIAL)'),
   flag('--dry-run', 'Push gateway: log pushes instead of sending them'),
+  flag(
+    '--apns-key [file]',
+    "Watch gateway: the watch app's APNs key (.p8), for push (CAPY_KIT_WATCH_APNS_KEY)"
+  ),
   rest('[...extra]', "More flags for Holepunch's service, after --").interspersed(),
   async function ({ args, flags, rest }) {
     const opts = options(args.service, { ...flags, extra: rest })
@@ -58,7 +62,7 @@ const keyCmd = command(
       const key = readKey(opts)
       if (key === null) continue
       found++
-      console.log(`${opts.service.title.padEnd(15)} ${key}`)
+      console.log(`${(opts.service.keyTitle ?? opts.service.title).padEnd(15)} ${key}`)
     }
     const { network, watchGateway } = options('bootstrap', flags)
     if (watchGateway && (!args.service || args.service === 'watch-gateway')) {
