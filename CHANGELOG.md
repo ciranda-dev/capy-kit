@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Push for the watches: the watch gateway turns push on with the watch app's own APNs key (`CAPY_KIT_WATCH_APNS_KEY_ID`, `CAPY_KIT_WATCH_APNS_TEAM_ID`, `CAPY_KIT_WATCH_APNS_TOPIC` and the key file, `CAPY_KIT_WATCH_APNS_KEY` or `--apns-key`), through APNs production. `install.sh` keeps the key in `/etc/capy-kit/watch-push/apns.p8`, which no other piece can read, opens UDP 49803 for blind peers to reach its push receiver, and `capy-kit key` prints its push key (`Watch push`). A half setup or a file that is no P-256 key exits 2. Changing these settings restarts the watch gateway alone.
+- capy-watch-gateway 0.1.1: its rate limits and push cap measure time with a monotonic clock.
+- The push gateway loads capy-enterprise's licence check when it is installed beside the kit.
+
 ## 0.1.1
 
 - `install.sh` checks the capy-kit download against the SHA-256 it pins, as it does Node.js.

@@ -1,6 +1,6 @@
 {
   "name": "capy-kit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Run your company's own Capy network pieces: a blind relay, a blind peer, a push gateway, bootstrap nodes and a gateway for Apple Watches, one command each",
   "license": "AGPL-3.0-only",
