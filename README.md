@@ -190,7 +190,7 @@ Watch gateway   https://watch.example.com/v1/relay
 
 With Docker: `CAPY_KIT_WATCH_GATEWAY_URL` in `.env` and `docker compose --profile watch up -d`; the container's port is published on `127.0.0.1:8443` for the proxy on the same server.
 
-Watches that use your gateway get no pushes: a watch push goes through Apple's push service with the key of the watch app's Apple developer team, which only the app's maker has, so your gateway runs with push off. Those watches get new messages when Capy is open on the wrist.
+Your gateway runs with push off: a watch push goes through Apple's push service with the key of the watch app's Apple developer team, which only the app's maker has. Watches that use it get new messages when Capy is open on the wrist.
 
 The maker of a watch app build (Ciranda for Capy's, or a company that ships its own) turns push on with that team's APNs key (Apple Developer, Keys, the key with Apple Push Notifications service), for TestFlight and App Store builds:
 
@@ -200,13 +200,13 @@ sudo CAPY_KIT_WATCH_APNS_KEY=AuthKey_<KEYID>.p8 CAPY_KIT_WATCH_APNS_KEY_ID=<KEYI
   bash install.sh watch-gateway
 ```
 
-The key goes to `/etc/capy-kit/watch-push/apns.p8`, which only the watch gateway can read. The proxy then also passes `/v1/push/register` (bodies up to 16 KB), where a watch registers its APNs token. UDP 49803 is opened, so blind peers reach the gateway's push receiver, and `capy-kit key` prints its key:
+The key goes to `/etc/capy-kit/watch-push/apns.p8`, which only the watch gateway can read. The proxy then also passes `/v1/push/register` (`POST` and `DELETE`, bodies up to 16 KB), where a watch registers its APNs token: in the Caddyfile above, a `handle /v1/push/register` block like the relay's, before the last `handle`. UDP 49803 is opened, so blind peers reach the gateway's push receiver, and `capy-kit key` prints its key:
 
 ```text
 Watch push      <key>
 ```
 
-Start a blind peer of its own with that key as its only push gateway (`CAPY_KIT_PUSH_GATEWAY_KEYS` on another kit server, or blind-peer-cli's `--push-gateway-key`): a blind peer sends each push to one of its gateways, so the phones' gateway and this one never share a blind peer. Capy names that blind peer for watch pushes.
+Start a blind peer of its own with that key as its only push gateway (`CAPY_KIT_PUSH_GATEWAY_KEYS` on another kit server, or blind-peer-cli's `--push-gateway-key`): a blind peer sends each push to one of its gateways, so the phones' gateway and this one never share a blind peer. Capy names that blind peer for watch pushes. Push for the watches is set up with `install.sh` only, not with Docker.
 
 ## Update
 

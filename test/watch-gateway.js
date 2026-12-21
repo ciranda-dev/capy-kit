@@ -192,13 +192,21 @@ test('push for the watches needs the APNs key file and well-formed ids', async (
   const missing = path.join(await t.tmp(), 'none.p8')
   t.exception(
     () => run(options('watch-gateway', {}, { ...env, ...APNS })),
-    /APNs key file/,
+    /APNs key/,
     'no key file'
   )
   t.exception(
     () => run(options('watch-gateway', { apnsKey: missing }, { ...env, ...APNS })),
-    /APNs key file/,
+    /APNs key/,
     'a key file that is not there'
+  )
+  const notKey = path.join(await t.tmp(), 'AuthKey.cer')
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+  fs.writeFileSync(notKey, privateKey.export({ type: 'pkcs8', format: 'pem' }))
+  t.exception(
+    () => run(options('watch-gateway', { apnsKey: notKey }, { ...env, ...APNS })),
+    /APNs key/,
+    'a file that is no P-256 key'
   )
   t.exception(
     () => options('watch-gateway', {}, { ...env, ...APNS, CAPY_KIT_WATCH_APNS_TEAM_ID: 'team' }),
