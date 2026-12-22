@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- blind-relay 1.6.3, with blind-relay-service 2.4.0: a pair request answered twice is ignored once paired, and a link's firewall no longer connects its stream again once connected, two relay fixes Capy's call reliability work found.
+- capy-watch-gateway 0.1.2, on @ciranda/dht-relay 0.5.2 and @ciranda/dht-relay-http 0.2.1: a stray noise reply from a client no longer ends the watch gateway, and its relay counts its 8 sessions per client as its rate limits do, an IPv6 one by its /64. `capy-kit check watch-gateway` uses the same relay client.
+- The Holepunch packages under them at the newest their ranges allow (hypercore 11.43.2, sodium-native 5.3.0, rocksdb-native 3.21.2).
+
 ## 0.1.2
 
 - Push for the watches: the watch gateway turns push on with the watch app's own APNs key (`CAPY_KIT_WATCH_APNS_KEY_ID`, `CAPY_KIT_WATCH_APNS_TEAM_ID`, `CAPY_KIT_WATCH_APNS_TOPIC` and the key file, `CAPY_KIT_WATCH_APNS_KEY` or `--apns-key`), through APNs production. `install.sh` keeps the key in `/etc/capy-kit/watch-push/apns.p8`, which no other piece can read, opens UDP 49803 for blind peers to reach its push receiver, and `capy-kit key` prints its push key (`Watch push`). A half setup or a file that is no P-256 key exits 2. Changing these settings restarts the watch gateway alone.
