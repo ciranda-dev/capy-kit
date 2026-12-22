@@ -208,7 +208,7 @@ Watch push      <key>
 
 Start a blind peer of its own with that key as its only push gateway (`CAPY_KIT_PUSH_GATEWAY_KEYS` on another kit server, or blind-peer-cli's `--push-gateway-key`): a blind peer sends each push to one of its gateways, so the phones' gateway and this one never share a blind peer. Capy names that blind peer for watch pushes. Push for the watches is set up with `install.sh` only, not with Docker.
 
-With push on, the same gateway can also ring iPhones with the app closed, through PushKit and CallKit, signed with the same key (a token key covers every topic of its team, so it must be the phone app's team's): add `CAPY_KIT_WATCH_APNS_VOIP_TOPIC=<the phone app's bundle id>.voip` to the install command. A phone then registers its PushKit token at `/v1/push/voip` (`POST` and `DELETE`, up to 16 KB: pass it in the proxy as `/v1/push/register` is), and gets a VoIP push for each call that starts in its rooms, through the same blind peer. Capy names that blind peer for rings too.
+With push on, the same gateway can also ring iPhones with the app closed, through PushKit and CallKit, signed with the same key (a token key covers every topic of its team, so it must be the phone app's team's): add `CAPY_KIT_WATCH_APNS_VOIP_TOPIC=<the phone app's bundle id>.voip` to the install command. A phone then registers its PushKit token at `/v1/push/voip` (`POST` and `DELETE`, up to 16 KB: pass it in the proxy as `/v1/push/register` is), and gets a VoIP push for each call that starts in its rooms, through the same blind peer. Capy names that blind peer for rings too. Turning push off turns rings off with it.
 
 ## Update
 
