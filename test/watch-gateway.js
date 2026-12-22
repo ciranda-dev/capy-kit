@@ -134,7 +134,7 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
   const gateway = await start(t, 'watch-gateway', {
     data,
     bootstrap: testnet.bootstrap,
-    env: { ...env, ...APNS },
+    env: { ...env, ...APNS, CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app.voip' },
     args: ['--port', '0', '--apns-key', apnsKey]
   })
   const line = await gateway.until((l) => l.startsWith('Watch push key: '), 'its push key')
@@ -153,9 +153,10 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
         topic: 'dev.example.watch',
         environment: 'production'
       },
-      alert: { title: 'Capy', body: 'Something new' }
+      alert: { title: 'Capy', body: 'Something new' },
+      voip: { topic: 'dev.example.app.voip' }
     },
-    'push on, through APNs production with the key it was given'
+    'push on, through APNs production with the key it was given, rings for the phone app too'
   )
 
   const printed = spawnSync(process.execPath, [BIN, 'key', 'watch-gateway', '--data', data], {
@@ -174,6 +175,12 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
     body: JSON.stringify({ token: 'ab'.repeat(32), topics: ['cd'.repeat(32)] })
   })
   t.is(res.status, 200, 'a watch registers its APNs token')
+  const ring = await fetch(new URL('/v1/push/voip', await relayOf(gateway)), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'ef'.repeat(32), topics: ['cd'.repeat(32)] })
+  })
+  t.is(ring.status, 200, 'a phone registers its PushKit token')
   t.is(await gateway.stop(), 0, 'stops cleanly on SIGTERM')
 
   const off = await start(t, 'watch-gateway', {
@@ -216,6 +223,27 @@ test('push for the watches needs the APNs key file and well-formed ids', async (
     () => options('watch-gateway', {}, { ...env, ...APNS, CAPY_KIT_WATCH_APNS_TOPIC: '' }),
     /bundle id/
   )
+  t.exception(
+    () =>
+      options(
+        'watch-gateway',
+        {},
+        { ...env, CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app.voip' }
+      ),
+    /needs push on/,
+    'rings need the APNs key'
+  )
+  t.exception(
+    () =>
+      options(
+        'watch-gateway',
+        {},
+        { ...env, ...APNS, CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app' }
+      ),
+    /\.voip/,
+    'a VoIP topic ends in .voip'
+  )
+  t.is(options('watch-gateway', {}, { ...env, ...APNS }).voipTopic, null, 'no rings unless asked')
   t.is(options('relay', {}, APNS).apns, null, 'only the watch gateway reads them')
 })
 
