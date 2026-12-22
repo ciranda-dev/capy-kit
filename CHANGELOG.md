@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `capy-kit key` and `capy-kit check` no longer stop on a setting only `capy-kit run` uses, such as a VoIP topic passed to `install.sh` without the APNs ids in the shell: `install.sh` finished the install, then stopped before it printed the keys.
+
 ## 0.1.4
 
 - Rings for the phone app: with push on, `CAPY_KIT_WATCH_APNS_VOIP_TOPIC` (the phone app's bundle id and `.voip`) has the watch gateway serve `/v1/push/voip`, where an iPhone registers its PushKit token, and send each call start in its rooms as an APNs VoIP push with the same key, so a call rings with the app closed. Changing it restarts the watch gateway alone; turning push off turns rings off. Pass `/v1/push/voip` in the reverse proxy as `/v1/push/register` is.
