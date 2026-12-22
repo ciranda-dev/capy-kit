@@ -208,6 +208,8 @@ Watch push      <key>
 
 Start a blind peer of its own with that key as its only push gateway (`CAPY_KIT_PUSH_GATEWAY_KEYS` on another kit server, or blind-peer-cli's `--push-gateway-key`): a blind peer sends each push to one of its gateways, so the phones' gateway and this one never share a blind peer. Capy names that blind peer for watch pushes. Push for the watches is set up with `install.sh` only, not with Docker.
 
+With push on, the same gateway can also ring iPhones with the app closed, through PushKit and CallKit, signed with the same key (a token key covers every topic of its team, so it must be the phone app's team's): add `CAPY_KIT_WATCH_APNS_VOIP_TOPIC=<the phone app's bundle id>.voip` to the install command. A phone then registers its PushKit token at `/v1/push/voip` (`POST` and `DELETE`, up to 16 KB: pass it in the proxy as `/v1/push/register` is), and gets a VoIP push for each call that starts in its rooms, through the same blind peer. Capy names that blind peer for rings too.
+
 ## Update
 
 ```sh
@@ -247,7 +249,7 @@ Capy Enterprise (organizations, roles, seats and licenses for a company) is a co
 | Settings        | `/etc/capy-kit/capy-kit.env`; the push gateway's credential in `/etc/capy-kit/push/firebase.json`, the watch gateway's APNs key in `/etc/capy-kit/watch-push/apns.p8`                                      |
 | Keys and data   | `/var/lib/capy-kit/<piece>/`, readable only by the `capy-kit` user; `public-key` holds the key                                                                                                             |
 | Logs            | `journalctl -u capy-kit-relay` (and `-blind-peer`, `-push-gateway`, `-bootstrap`, `-watch-gateway`): each service's own log, as Holepunch writes it                                                        |
-| Versions        | blind-relay-service 2.4.0 with blind-relay 1.6.3, blind-peer 3.22.0, blind-push-gateway 1.0.0, hyperdht 6.37.0, capy-watch-gateway 0.1.2, Node.js 26.15.0                                                  |
+| Versions        | blind-relay-service 2.4.0 with blind-relay 1.6.3, blind-peer 3.22.0, blind-push-gateway 1.0.0, hyperdht 6.37.0, capy-watch-gateway 0.2.0, Node.js 26.15.0                                                  |
 | Blind peer      | Holepunch's blind-peer library, started by `lib/blind-peer.js` with the settings of blind-peer-cli, which takes no bootstrap nodes; its key and storage are the same as with blind-peer-cli                |
 | Push gateway    | Holepunch's blind-push-gateway library, started by `lib/push-gateway.js` with the settings of blind-push-gateway-cli, which takes no port; its key and storage are the same as with blind-push-gateway-cli |
 | Ports           | UDP 49737 relay, 49738 blind peer, 49804 push gateway, 49742 and 49743 bootstrap node, 49803 the watch gateway's DHT node (outgoing only, open with push on); TCP 127.0.0.1:8443 watch gateway             |

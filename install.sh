@@ -175,7 +175,7 @@ ensure_user() {
 }
 
 write_env() {
-	local storage keys own nodes ip url apns_id team topic
+	local storage keys own nodes ip url apns_id team topic voip
 	storage=${CAPY_KIT_MAX_STORAGE:-$(saved CAPY_KIT_MAX_STORAGE)}
 	storage=${storage:-20000}
 	[[ $storage =~ ^[0-9]+$ ]] || die "CAPY_KIT_MAX_STORAGE must be a number of MB, not $storage"
@@ -193,11 +193,14 @@ write_env() {
 	apns_id=${CAPY_KIT_WATCH_APNS_KEY_ID-$(saved CAPY_KIT_WATCH_APNS_KEY_ID)}
 	team=${CAPY_KIT_WATCH_APNS_TEAM_ID-$(saved CAPY_KIT_WATCH_APNS_TEAM_ID)}
 	topic=${CAPY_KIT_WATCH_APNS_TOPIC-$(saved CAPY_KIT_WATCH_APNS_TOPIC)}
+	voip=${CAPY_KIT_WATCH_APNS_VOIP_TOPIC-$(saved CAPY_KIT_WATCH_APNS_VOIP_TOPIC)}
 	[[ $apns_id =~ ^([A-Z0-9]{10})?$ && $team =~ ^([A-Z0-9]{10})?$ ]] ||
 		die "CAPY_KIT_WATCH_APNS_KEY_ID and CAPY_KIT_WATCH_APNS_TEAM_ID are the 10-character ids Apple shows for the APNs key and the team"
 	[[ $topic =~ ^[A-Za-z0-9.-]{0,155}$ ]] || die "CAPY_KIT_WATCH_APNS_TOPIC is the watch app's bundle id, not $topic"
 	[[ -z $apns_id || (-n $team && -n $topic) ]] ||
 		die "push for the watches needs CAPY_KIT_WATCH_APNS_TEAM_ID and CAPY_KIT_WATCH_APNS_TOPIC (the watch app's bundle id) with its Key ID"
+	[[ $voip =~ ^([A-Za-z0-9.-]+\.voip)?$ ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC is the phone app's bundle id and .voip, not $voip"
+	[[ -z $voip || -n $apns_id ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC needs push on: the APNs key and its CAPY_KIT_WATCH_APNS_ settings"
 	install -d -m 0755 "$CONF"
 	cat >"$ENV_FILE.new" <<EOF
 # Settings of capy-kit's services. Change them, then run: sudo capy-kit install
@@ -217,6 +220,8 @@ CAPY_KIT_WATCH_GATEWAY_URL="$url"
 CAPY_KIT_WATCH_APNS_KEY_ID="$apns_id"
 CAPY_KIT_WATCH_APNS_TEAM_ID="$team"
 CAPY_KIT_WATCH_APNS_TOPIC="$topic"
+# Rings for the phone app through PushKit, with the same key: its bundle id and .voip; empty for none.
+CAPY_KIT_WATCH_APNS_VOIP_TOPIC="$voip"
 EOF
 	chmod 0644 "$ENV_FILE.new"
 	mv "$ENV_FILE.new" "$ENV_FILE"
