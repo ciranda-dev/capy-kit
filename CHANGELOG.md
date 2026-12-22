@@ -3,7 +3,7 @@
 ## 0.1.3
 
 - blind-relay 1.6.3, with blind-relay-service 2.4.0: a pair request answered twice is ignored once paired, and a link's firewall no longer connects its stream again once connected, two relay fixes Capy's call reliability work found.
-- capy-watch-gateway 0.1.2, on @ciranda/dht-relay 0.5.2 and @ciranda/dht-relay-http 0.2.1: a stray noise reply from a client no longer ends the watch gateway, and its relay counts its 8 sessions per client as its rate limits do, an IPv6 one by its /64. `capy-kit check watch-gateway` uses the same relay client.
+- capy-watch-gateway 0.1.2, on @ciranda/dht-relay 0.5.2 and @ciranda/dht-relay-http 0.2.1: a stray noise reply from a client no longer ends the watch gateway, and its relay counts its 8 sessions per client as its rate limits do, an IPv6 one by its /64, and behind the reverse proxy a client's address is the last `X-Forwarded-For` entry however long the header is, with or without a port. `capy-kit check watch-gateway` uses the same relay client.
 - The Holepunch packages under them at the newest their ranges allow (hypercore 11.43.2, sodium-native 5.3.0, rocksdb-native 3.21.2).
 
 ## 0.1.2
