@@ -196,13 +196,19 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
   t.absent(fs.existsSync(path.join(dir, 'public-key')), 'and no push key left for capy-kit key')
 })
 
-test('capy-kit key prints the keys with only the VoIP topic in its env, as install.sh runs it', async (t) => {
+test('capy-kit key prints the keys whatever run-only settings its env has, as install.sh runs it', async (t) => {
   const data = await t.tmp()
   fs.mkdirSync(path.join(data, 'watch-gateway'))
   const key = IdEnc.encode(Buffer.alloc(32, 1))
   fs.writeFileSync(path.join(data, 'watch-gateway', 'public-key'), key + '\n')
   const printed = spawnSync(process.execPath, [BIN, 'key', '--data', data], {
-    env: { ...process.env, ...env, CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app.voip' },
+    env: {
+      ...process.env,
+      ...env,
+      CAPY_KIT_BOOTSTRAP: '',
+      CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app.voip',
+      CAPY_KIT_PUSH_GATEWAY_KEYS: 'not-a-key'
+    },
     encoding: 'utf8'
   })
   t.is(printed.status, 0, printed.stderr)

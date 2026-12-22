@@ -7,10 +7,13 @@ const check = require('../lib/check')
 
 const NAMES = Object.keys(SERVICES).join(', ')
 
-// key and check read files and dial: the watch gateway's push settings are its own unit's, not this shell's
+// key and check read files and dial: the settings only run uses are the units', not this shell's
+const KEPT = ['CAPY_KIT_DATA', 'CAPY_KIT_BOOTSTRAP', 'CAPY_KIT_WATCH_GATEWAY_URL']
 const shellEnv = () =>
   Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('CAPY_KIT_WATCH_APNS_'))
+    Object.entries(process.env).filter(
+      ([name]) => !name.startsWith('CAPY_KIT_') || KEPT.includes(name)
+    )
   )
 
 const runCmd = command(
