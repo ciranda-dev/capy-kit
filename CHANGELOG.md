@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
 
 - `capy-kit key` and `capy-kit check` no longer stop on a setting only `capy-kit run` uses, such as a VoIP topic passed to `install.sh` without the APNs ids in the shell: `install.sh` finished the install, then stopped before it printed the keys.
 
