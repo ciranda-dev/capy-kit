@@ -199,8 +199,12 @@ write_env() {
 	[[ $topic =~ ^[A-Za-z0-9.-]{0,155}$ ]] || die "CAPY_KIT_WATCH_APNS_TOPIC is the watch app's bundle id, not $topic"
 	[[ -z $apns_id || (-n $team && -n $topic) ]] ||
 		die "push for the watches needs CAPY_KIT_WATCH_APNS_TEAM_ID and CAPY_KIT_WATCH_APNS_TOPIC (the watch app's bundle id) with its Key ID"
-	[[ $voip =~ ^([A-Za-z0-9.-]+\.voip)?$ ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC is the phone app's bundle id and .voip, not $voip"
-	[[ -z $voip || -n $apns_id ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC needs push on: the APNs key and its CAPY_KIT_WATCH_APNS_ settings"
+	[[ $voip =~ ^([A-Za-z0-9.-]{1,150}\.voip)?$ ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC is the phone app's bundle id and .voip, not $voip"
+	# rings go with push: turning push off turns them off too
+	if [[ -z $apns_id ]]; then
+		[[ -z ${CAPY_KIT_WATCH_APNS_VOIP_TOPIC:-} ]] || die "CAPY_KIT_WATCH_APNS_VOIP_TOPIC needs push on: the APNs key and its CAPY_KIT_WATCH_APNS_ settings"
+		voip=
+	fi
 	install -d -m 0755 "$CONF"
 	cat >"$ENV_FILE.new" <<EOF
 # Settings of capy-kit's services. Change them, then run: sudo capy-kit install

@@ -182,6 +182,10 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
   })
   t.is(ring.status, 200, 'a phone registers its PushKit token')
   t.is(await gateway.stop(), 0, 'stops cleanly on SIGTERM')
+  t.ok(
+    fs.existsSync(path.join(dir, 'store', 'voip.json')),
+    'the PushKit token is kept while rings are on'
+  )
 
   const off = await start(t, 'watch-gateway', {
     data,
@@ -192,6 +196,14 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
   await relayOf(off)
   const again = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))
   t.absent(again.push, 'push off again without the APNs settings')
+  t.absent(
+    fs.existsSync(path.join(dir, 'store', 'voip.json')),
+    "the phones' PushKit tokens are not kept with rings off"
+  )
+  t.absent(
+    fs.existsSync(path.join(dir, 'store', 'registry.json')),
+    "nor the watches' tokens with push off"
+  )
   t.absent(fs.existsSync(path.join(dir, 'public-key')), 'and no push key left for capy-kit key')
 })
 
