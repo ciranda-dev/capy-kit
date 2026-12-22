@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Rings for the phone app: with push on, `CAPY_KIT_WATCH_APNS_VOIP_TOPIC` (the phone app's bundle id and `.voip`) has the watch gateway serve `/v1/push/voip`, where an iPhone registers its PushKit token, and send each call start in its rooms as an APNs VoIP push with the same key, so a call rings with the app closed. Changing it restarts the watch gateway alone; turning push off turns rings off. Pass `/v1/push/voip` in the reverse proxy as `/v1/push/register` is.
+- capy-watch-gateway 0.2.0: those rings, a topic rung at most once per 10 s, and a failed push printed by its reason, never a token.
+
 ## 0.1.3
 
 - blind-relay 1.6.3, with blind-relay-service 2.4.0: a pair request answered twice is ignored once paired, and a link's firewall no longer connects its stream again once connected, two relay fixes Capy's call reliability work found.
