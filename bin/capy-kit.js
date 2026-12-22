@@ -7,6 +7,12 @@ const check = require('../lib/check')
 
 const NAMES = Object.keys(SERVICES).join(', ')
 
+// key and check read files and dial: the watch gateway's push settings are its own unit's, not this shell's
+const shellEnv = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('CAPY_KIT_WATCH_APNS_'))
+  )
+
 const runCmd = command(
   'run',
   summary(
@@ -58,13 +64,13 @@ const keyCmd = command(
     const names = args.service ? [args.service] : Object.keys(SERVICES)
     let found = 0
     for (const name of names) {
-      const opts = options(name, flags)
+      const opts = options(name, flags, shellEnv())
       const key = readKey(opts)
       if (key === null) continue
       found++
       console.log(`${(opts.service.keyTitle ?? opts.service.title).padEnd(15)} ${key}`)
     }
-    const { network, watchGateway } = options('bootstrap', flags)
+    const { network, watchGateway } = options('bootstrap', flags, shellEnv())
     if (watchGateway && (!args.service || args.service === 'watch-gateway')) {
       found++
       console.log(`${'Watch gateway'.padEnd(15)} ${watchGateway}`)
@@ -89,7 +95,7 @@ const checkCmd = command(
     'Its public key, z32 or hex; for bootstrap, a node as IPv4:port (each of CAPY_KIT_BOOTSTRAP); for watch-gateway, its address (CAPY_KIT_WATCH_GATEWAY_URL)'
   ),
   async function ({ args }) {
-    const { service, bootstrap: dht, network, watchGateway } = options(args.service)
+    const { service, bootstrap: dht, network, watchGateway } = options(args.service, {}, shellEnv())
     const nodes = dht.length ? dht : undefined
     if (args.service === 'bootstrap') {
       if (!args.key && !network) {

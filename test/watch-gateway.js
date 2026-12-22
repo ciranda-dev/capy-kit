@@ -5,6 +5,7 @@ const http = require('http')
 const path = require('path')
 const { spawnSync, spawn } = require('child_process')
 const createTestnet = require('hyperdht/testnet')
+const IdEnc = require('hypercore-id-encoding')
 const { start, twoPorts, nodeOf, modeOf, POSIX, BIN } = require('./helpers')
 const { options, run } = require('../lib/run')
 
@@ -193,6 +194,22 @@ test("with the watch app's APNs key, the watch gateway turns push on and prints 
   const again = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'))
   t.absent(again.push, 'push off again without the APNs settings')
   t.absent(fs.existsSync(path.join(dir, 'public-key')), 'and no push key left for capy-kit key')
+})
+
+test('capy-kit key prints the keys with only the VoIP topic in its env, as install.sh runs it', async (t) => {
+  const data = await t.tmp()
+  fs.mkdirSync(path.join(data, 'watch-gateway'))
+  const key = IdEnc.encode(Buffer.alloc(32, 1))
+  fs.writeFileSync(path.join(data, 'watch-gateway', 'public-key'), key + '\n')
+  const printed = spawnSync(process.execPath, [BIN, 'key', '--data', data], {
+    env: { ...process.env, ...env, CAPY_KIT_WATCH_APNS_VOIP_TOPIC: 'dev.example.app.voip' },
+    encoding: 'utf8'
+  })
+  t.is(printed.status, 0, printed.stderr)
+  t.is(
+    printed.stdout,
+    `Watch push      ${key}\nWatch gateway   https://watch.example.com/v1/relay\n`
+  )
 })
 
 test('push for the watches needs the APNs key file and well-formed ids', async (t) => {
