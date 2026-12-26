@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `install.sh` reads its own path once, when it starts, and installs that file, or else the one it downloads, as the `capy-kit` tool.
+- `install.sh` finds ufw on when the shell is in another language, and `capy-kit uninstall` removes its ufw rules also while ufw is off.
+- `install.sh` and `capy-kit uninstall` no longer reload firewalld, which dropped the ports others had opened without `--permanent`.
+- `install.sh` says that a processor is not supported before it installs any package, and works in a root shell without `/usr/sbin` in its `PATH` or with a strict umask.
+
 ## 0.1.5
 
 - `capy-kit key` and `capy-kit check` no longer stop on a setting only `capy-kit run` uses, such as a VoIP topic passed to `install.sh` without the APNs ids in the shell: `install.sh` finished the install, then stopped before it printed the keys.

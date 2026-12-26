@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 set -euo pipefail
+umask 022
+PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin # root's shell may lack them
 
+readonly SELF=${BASH_SOURCE[0]:-} # empty when the script is piped to bash
 readonly CAPY_KIT_VERSION=0.1.5
 readonly CAPY_KIT_SHA256=${CAPY_KIT_TARBALL_SHA256:-d79bf0629df1ce2d6b59a54f98faa4f52e57dc6046f434e305c89ea1304224b2}
 readonly NODE_VERSION=26.15.0
@@ -155,12 +158,11 @@ install_app() {
 }
 
 install_tool() {
-	local self=${BASH_SOURCE[0]:-}
-	if [[ -f $self && $(readlink -f "$self") == "$(readlink -f "$TOOL" 2>/dev/null)" ]]; then
+	if [[ -f $SELF && $(readlink -f "$SELF") == "$(readlink -f "$TOOL" 2>/dev/null)" ]]; then
 		return
 	fi
-	if [[ -f $self ]]; then
-		install -m 0755 "$self" "$TOOL.new"
+	if [[ -f $SELF ]]; then
+		install -m 0755 "$SELF" "$TOOL.new"
 	else
 		curl -fsSL --retry 3 -o "$TOOL.new" "$SCRIPT_URL" ||
 			die "could not download the capy-kit tool from $SCRIPT_URL; run the command again"
@@ -298,12 +300,14 @@ EOF
 
 open_firewall() {
 	local port=$1
-	if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+	# LANGUAGE too: ufw translates its status by it whatever LC_ALL says
+	if command -v ufw >/dev/null && LANGUAGE='' LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
 		ufw allow "$port/udp" comment "$NAME" >/dev/null
 		say "Opened UDP port $port in ufw"
 	elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+		# Both, not --reload, which drops the ports others opened without --permanent
 		firewall-cmd --quiet --permanent --add-port="$port/udp"
-		firewall-cmd --quiet --reload
+		firewall-cmd --quiet --add-port="$port/udp"
 		say "Opened UDP port $port in firewalld"
 	else
 		say "No ufw or firewalld is running. If this server has other firewall rules, allow UDP port $port there."
@@ -312,11 +316,11 @@ open_firewall() {
 
 close_firewall() {
 	local port=$1
-	if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
-		ufw delete allow "$port/udp" >/dev/null 2>&1 || true
-	elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+	# Also while ufw is off: it keeps its rules for when it is on again
+	if command -v ufw >/dev/null; then ufw delete allow "$port/udp" >/dev/null 2>&1 || true; fi
+	if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
 		firewall-cmd --quiet --permanent --remove-port="$port/udp" 2>/dev/null || true
-		firewall-cmd --quiet --reload || true
+		firewall-cmd --quiet --remove-port="$port/udp" 2>/dev/null || true
 	fi
 }
 
@@ -370,6 +374,7 @@ cmd_install() {
 	if [[ " ${wanted[*]} ${installed[*]} " == *" watch-gateway "* && -n ${CAPY_KIT_WATCH_APNS_KEY_ID-$(saved CAPY_KIT_WATCH_APNS_KEY_ID)} && ! -s ${CAPY_KIT_WATCH_APNS_KEY:-$APNS_KEY} ]]; then
 		die "push for the watches needs the watch app's APNs key: run again with CAPY_KIT_WATCH_APNS_KEY=<its AuthKey_<KEYID>.p8> (see the README)"
 	fi
+	node_arch >/dev/null
 	install_packages
 	install_app
 	ensure_user

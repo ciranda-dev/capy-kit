@@ -95,6 +95,7 @@ server() {
 		-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock "$C" >/dev/null
 	booted
 	docker cp install.sh "$C:/root/install.sh" >/dev/null
+	in_c 'mkdir /srv/any && touch /srv/any/main'
 	docker cp "$work/capy-kit.tgz" "$C:/root/capy-kit.tgz" >/dev/null
 	docker cp "$work/firebase.json" "$C:/root/firebase.json" >/dev/null
 }
@@ -107,15 +108,16 @@ use_image() {
 	fi
 }
 
+# in a folder with files of its own, by a root whose shell is German, lacks sbin and has a strict umask
 run_install() {
-	local name=$1 env=(-e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e "CAPY_KIT_TARBALL_SHA256=$TARBALL_SHA256" -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh)
+	local name=$1 env=(-w /srv/any -e LANGUAGE=de -e PATH=/usr/bin:/bin -e CAPY_KIT_TARBALL=file:///root/capy-kit.tgz -e "CAPY_KIT_TARBALL_SHA256=$TARBALL_SHA256" -e CAPY_KIT_SCRIPT_URL=file:///root/install.sh)
 	shift
 	while [[ $# -gt 0 && $1 != -- ]]; do
 		env+=(-e "$1")
 		shift
 	done
 	shift || true
-	run_logged "$name" docker exec "${env[@]}" "$C" bash -c "bash -s -- $* </root/install.sh"
+	run_logged "$name" docker exec "${env[@]}" "$C" bash -c "umask 077; bash -s -- $* </root/install.sh"
 }
 
 test_install() {
@@ -123,9 +125,15 @@ test_install() {
 	step "install.sh on $name ($arch)"
 	server "$name" "$2" "$3" "$arch"
 	case $firewall in
-	ufw) in_c 'ufw --force enable' >/dev/null ;;
-	firewalld) in_c 'systemctl enable --now firewalld' >/dev/null ;;
+	ufw)
+		in_c 'ufw --force enable' >/dev/null
+		check "$name: ufw answers in German" in_c 'LANGUAGE=de ufw status | grep -q "^Status: Aktiv"'
+		;;
+	firewalld) in_c 'systemctl enable --now firewalld && firewall-cmd --add-port=1234/udp' >/dev/null ;;
 	esac
+	in_c 'mkdir /root/bin && printf "#!/bin/sh\necho riscv64\n" >/root/bin/uname && chmod +x /root/bin/uname'
+	check "$name: another processor is refused before anything is installed" \
+		matches "$(docker exec -e PATH=/root/bin:/usr/bin:/bin "$C" bash /root/install.sh 2>&1)" '^capy-kit: this server is riscv64'
 
 	if ! run_install "$name-install"; then
 		fail "$name: install.sh failed"
@@ -136,6 +144,7 @@ test_install() {
 	if [[ $arch == amd64 ]]; then machine=x86_64; fi
 	check "$name: the server is $machine" test "$(in_c 'uname -m')" = "$machine"
 	relay=$(key_of relay) peer=$(key_of blind-peer)
+	check "$name: the tool is the script that ran" test "$(in_c 'cat /usr/local/bin/capy-kit')" = "$(cat install.sh)"
 	check "$name: relay key" matches "$relay" "$Z32"
 	check "$name: blind peer key" matches "$peer" "$Z32"
 	check "$name: install printed both keys" bash -c "grep -q 'Blind relay *$relay' '$work/$name-install.log' && grep -q 'Blind peer *$peer' '$work/$name-install.log'"
@@ -161,7 +170,11 @@ test_install() {
 	check "$name: the services run as capy-kit" in_c "[[ \$(ps -eo user=,args= | awk '/libexec\/capy-kit\/node/ {print \$1}' | sort -u) == capy-kit ]]"
 	case $firewall in
 	ufw) check "$name: ufw rules" in_c "ufw status | grep -q '^49737/udp .*ALLOW' && ufw status | grep -q '^49738/udp .*ALLOW'" ;;
-	firewalld) check "$name: firewalld rules" in_c "firewall-cmd --list-ports | grep -qw 49737/udp && firewall-cmd --list-ports | grep -qw 49738/udp" ;;
+	firewalld)
+		check "$name: firewalld rules" in_c "firewall-cmd --list-ports | grep -qw 49737/udp && firewall-cmd --list-ports | grep -qw 49738/udp"
+		check "$name: firewalld keeps them" in_c "firewall-cmd --permanent --list-ports | grep -qw 49737/udp && firewall-cmd --permanent --list-ports | grep -qw 49738/udp"
+		check "$name: a port others opened in firewalld stays open" in_c 'firewall-cmd --list-ports | grep -qw 1234/udp'
+		;;
 	esac
 
 	step "$name: the push gateway, and the blind peer forwarding to it"
@@ -210,7 +223,10 @@ test_install() {
 		check "$name: and the others ran on" test "$(main_pid relay)" = "$pid"
 		case $firewall in
 		ufw) check "$name: its ufw rules removed" in_c "! ufw status | grep -q '^4974[23]/udp'" ;;
-		firewalld) check "$name: its firewalld rules removed" in_c "! firewall-cmd --list-ports | grep -qw 49742/udp" ;;
+		firewalld)
+			check "$name: its firewalld rules removed" in_c "! { firewall-cmd --list-ports && firewall-cmd --permanent --list-ports; } | grep -qw 49742/udp"
+			check "$name: and a port others opened still open" in_c 'firewall-cmd --list-ports | grep -qw 1234/udp'
+			;;
 		esac
 		check "$name: CAPY_KIT_BOOTSTRAP takes commas, as capy-kit does" run_install "$name-commas" "CAPY_KIT_BOOTSTRAP=public $ip:49742,$ip2:49742"
 		check "$name: back to the public DHT" run_install "$name-public" "CAPY_KIT_BOOTSTRAP="
@@ -253,12 +269,14 @@ test_install() {
 	check "$name: stop is clean" bash -c "docker exec $C systemctl stop capy-kit-relay && ! docker exec $C systemctl is-failed --quiet capy-kit-relay"
 
 	step "$name: uninstall"
+	# ufw keeps its rules while it is off
+	if [[ $firewall == ufw ]]; then in_c 'ufw disable' >/dev/null; fi
 	check "$name: uninstall" in_c 'capy-kit uninstall >/dev/null'
 	check "$name: uninstall kept only the keys and settings" \
 		in_c '! test -e /usr/local/bin/capy-kit && ! test -e /etc/systemd/system/capy-kit-relay.service && ! test -e /usr/local/libexec/capy-kit && test -s /var/lib/capy-kit/relay/public-key'
 	case $firewall in
-	ufw) check "$name: ufw rules removed" in_c "! ufw status | grep -q '^4973[78]/udp'" ;;
-	firewalld) check "$name: firewalld rules removed" in_c "! firewall-cmd --list-ports | grep -qw 49737/udp" ;;
+	ufw) check "$name: ufw rules removed" in_c "ufw --force enable >/dev/null && ! ufw status | grep -q '^49[78][0-9]*/udp'" ;;
+	firewalld) check "$name: firewalld rules removed" in_c "! { firewall-cmd --list-ports && firewall-cmd --permanent --list-ports; } | grep -qw 49737/udp" ;;
 	esac
 	check "$name: install after uninstall" run_install "$name-reinstall"
 	check "$name: same keys after uninstall and install" test "$(key_of relay) $(key_of blind-peer)" = "$relay $peer"
@@ -381,7 +399,7 @@ setup
 for t in "${targets[@]}"; do
 	case $t in
 	debian) test_install debian "$DEBIAN" procps none ;;
-	ubuntu) test_install ubuntu "$UBUNTU" "ufw procps" ufw ;;
+	ubuntu) test_install ubuntu "$UBUNTU" "ufw procps language-pack-de-base" ufw ;;
 	fedora) test_install fedora "$FEDORA" "firewalld procps-ng util-linux" firewalld ;;
 	ubuntu-amd64)
 		if use_image "$UBUNTU" amd64 && docker run --rm --platform linux/amd64 "$UBUNTU" true >/dev/null 2>&1; then
