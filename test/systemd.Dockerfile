@@ -8,5 +8,7 @@ RUN if command -v apt-get >/dev/null; then \
     else \
       dnf install -y systemd $EXTRA && dnf clean all; \
     fi
+# It clears the binfmt entries of the Docker host, such as its emulation of other architectures
+RUN systemctl mask systemd-binfmt.service
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
